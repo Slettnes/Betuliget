@@ -1,0 +1,6 @@
+{
+  "name": "Betűliget",
+  "description": "Nyugodt, pasztell földszínekkel tervezett magyar nyelvű szókirakó játék 60 másodperces körökkel, nehézség alapú pontozással, napi sorozattal, toplistával és interaktív jutalomvilággal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

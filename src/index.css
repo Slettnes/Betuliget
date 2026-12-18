@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-cream: #F7F4EE;
+  --color-linen: #EFEAE0;
+  --color-tile: #FCFBF8;
+  --color-sand: #DDD4C6;
+  --color-moss: #5D7357;
+  --color-moss-soft: #E8EDE5;
+  --color-moss-dark: #465941;
+  --color-clay: #A6755D;
+  --color-clay-soft: #F3E9E2;
+  --color-bark: #2E2A25;
+  --color-bark-muted: #6E655B;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-cream);
+    color: var(--color-bark);
+  }
+}
+
+@keyframes gentle-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes tile-pop {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-gentle-shake {
+  animation: gentle-shake 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-tile-pop {
+  animation: tile-pop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-shake,
+  .animate-tile-pop {
+    animation: none;
+  }
+}

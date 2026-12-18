@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Játékos profil, napi sorozat (day streak) és egyéni rekordok",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Játékos megjelenített neve"
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Aktuális napi sorozat napokban"
+        },
+        "longestStreak": {
+          "type": "integer",
+          "description": "Leghosszabb elért napi sorozat"
+        },
+        "lastPlayedDay": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10,
+          "description": "Utolsó aktív játéknap YYYY-MM-DD formátumban"
+        },
+        "totalGames": {
+          "type": "integer",
+          "description": "Lejátszott körök száma"
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Legmagasabb egyéni körpontszám"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Utolsó frissítés szerveridőbélyege"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "currentStreak",
+        "longestStreak",
+        "lastPlayedDay",
+        "totalGames",
+        "bestScore",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publikus toplista bejegyzés egy befejezett 60 másodperces körről",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Beküldő játékos UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Játékos megjelenített neve"
+        },
+        "score": {
+          "type": "integer",
+          "description": "Körben elért összpontszám"
+        },
+        "wordsCount": {
+          "type": "integer",
+          "description": "Kirakott érvényes szavak száma"
+        },
+        "longestWord": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 8,
+          "pattern": "^[a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]+$",
+          "description": "A kör leghosszabb kirakott szava"
+        },
+        "highestWordScore": {
+          "type": "integer",
+          "description": "A kör legértékesebb szavának pontszáma"
+        },
+        "streakAtTime": {
+          "type": "integer",
+          "description": "Napi sorozat értéke a beküldéskor"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Beküldés szerveridőbélyege"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "score",
+        "wordsCount",
+        "longestWord",
+        "highestWordScore",
+        "streakAtTime",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Egyéni játékosprofil és napi sorozat adatok"
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Megosztott publikus toplista"
+    }
+  }
+}

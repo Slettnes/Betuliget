@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'currentStreak',
+          'longestStreak',
+          'lastPlayedDay',
+          'totalGames',
+          'bestScore',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'currentStreak',
+          'longestStreak',
+          'lastPlayedDay',
+          'totalGames',
+          'bestScore',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.currentStreak is int
+        && data.currentStreak >= 0
+        && data.currentStreak <= 10000
+        && data.longestStreak is int
+        && data.longestStreak >= data.currentStreak
+        && data.longestStreak <= 10000
+        && data.lastPlayedDay is string
+        && data.lastPlayedDay.size() == 10
+        && data.lastPlayedDay.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.totalGames is int
+        && data.totalGames >= 0
+        && data.totalGames <= 1000000
+        && data.bestScore is int
+        && data.bestScore >= 0
+        && data.bestScore <= 25000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'score',
+          'wordsCount',
+          'longestWord',
+          'highestWordScore',
+          'streakAtTime',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'score',
+          'wordsCount',
+          'longestWord',
+          'highestWordScore',
+          'streakAtTime',
+          'createdAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.score is int
+        && data.score >= 1
+        && data.score <= 25000
+        && data.wordsCount is int
+        && data.wordsCount >= 1
+        && data.wordsCount <= 120
+        && data.longestWord is string
+        && data.longestWord.size() >= 3
+        && data.longestWord.size() <= 8
+        && data.longestWord.matches('^[a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]+$')
+        && data.highestWordScore is int
+        && data.highestWordScore >= 1
+        && data.highestWordScore <= 800
+        && data.highestWordScore <= data.score
+        && data.streakAtTime is int
+        && data.streakAtTime >= 1
+        && data.streakAtTime <= 10000
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().totalGames <= 1
+        && incoming().currentStreak <= 1
+        && incoming().longestStreak <= 1
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().totalGames == existing().totalGames + 1
+        && incoming().bestScore >= existing().bestScore
+        && incoming().longestStreak >= existing().longestStreak
+        && incoming().currentStreak <= existing().currentStreak + 1
+        && incoming().lastPlayedDay >= existing().lastPlayedDay
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'currentStreak',
+          'longestStreak',
+          'lastPlayedDay',
+          'totalGames',
+          'bestScore',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId)
+        && existing().score is int
+        && existing().score >= 1
+        && existing().score <= 25000;
+      allow list: if request.query.limit <= 50
+        && existing().score is int
+        && existing().score >= 1
+        && existing().score <= 25000
+        && existing().wordsCount is int
+        && existing().wordsCount >= 1
+        && existing().wordsCount <= 120;
+      allow create: if isValidId(entryId)
+        && isVerified()
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.currentStreak == incoming().streakAtTime
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.bestScore >= incoming().score;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
