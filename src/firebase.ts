@@ -23,6 +23,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
   Timestamp,
 } from 'firebase/firestore';
@@ -210,37 +211,51 @@ export async function loadUserProfile(uid: string): Promise<UserProfile | null> 
   }
 }
 
+const pendingProfileEnsures = new Map<string, Promise<UserProfile>>();
+
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
-  const existing = await loadUserProfile(user.uid);
-  if (existing) return existing;
+  const inflight = pendingProfileEnsures.get(user.uid);
+  if (inflight) {
+    return inflight;
+  }
 
-  const today = getLocalDayString();
-  const path = `users/${user.uid}`;
-  const payload = {
-    uid: user.uid,
-    displayName: sanitizeDisplayName(user.displayName || user.email?.split('@')[0]),
-    currentStreak: 0,
-    longestStreak: 0,
-    lastPlayedDay: today,
-    totalGames: 0,
-    bestScore: 0,
-    updatedAt: serverTimestamp(),
-  };
+  const task = (async (): Promise<UserProfile> => {
+    const existing = await loadUserProfile(user.uid);
+    if (existing) return existing;
 
-  try {
-    await setDoc(doc(db, 'users', user.uid), payload);
-    return {
-      uid: payload.uid,
-      displayName: payload.displayName,
+    const today = getLocalDayString();
+    const path = `users/${user.uid}`;
+    const payload = {
+      uid: user.uid,
+      displayName: sanitizeDisplayName(user.displayName || user.email?.split('@')[0]),
       currentStreak: 0,
       longestStreak: 0,
       lastPlayedDay: today,
       totalGames: 0,
       bestScore: 0,
+      updatedAt: serverTimestamp(),
     };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+
+    try {
+      await setDoc(doc(db, 'users', user.uid), payload);
+      return {
+        uid: payload.uid,
+        displayName: payload.displayName,
+        currentStreak: 0,
+        longestStreak: 0,
+        lastPlayedDay: today,
+        totalGames: 0,
+        bestScore: 0,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  })().finally(() => {
+    pendingProfileEnsures.delete(user.uid);
+  });
+
+  pendingProfileEnsures.set(user.uid, task);
+  return task;
 }
 
 export async function recordRoundResult(
@@ -357,7 +372,13 @@ export async function fetchLeaderboard(maxRows = 25): Promise<LeaderboardEntry[]
   const path = 'leaderboard';
   const safeLimit = Math.max(1, Math.min(50, maxRows));
   try {
-    const q = query(collection(db, path), orderBy('score', 'desc'), limit(safeLimit));
+    const q = query(
+      collection(db, path),
+      where('score', '>=', 1),
+      where('score', '<=', 25000),
+      orderBy('score', 'desc'),
+      limit(safeLimit),
+    );
     const snap = await getDocs(q);
     return snap.docs.map((docSnap) => {
       const d = docSnap.data();

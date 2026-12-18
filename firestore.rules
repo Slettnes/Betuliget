@@ -68,7 +68,7 @@ service cloud.firestore {
         && data.longestStreak <= 10000
         && data.lastPlayedDay is string
         && data.lastPlayedDay.size() == 10
-        && data.lastPlayedDay.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.lastPlayedDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.totalGames is int
         && data.totalGames >= 0
         && data.totalGames <= 1000000
@@ -167,12 +167,8 @@ service cloud.firestore {
         && existing().score >= 1
         && existing().score <= 25000;
       allow list: if request.query.limit <= 50
-        && existing().score is int
         && existing().score >= 1
-        && existing().score <= 25000
-        && existing().wordsCount is int
-        && existing().wordsCount >= 1
-        && existing().wordsCount <= 120;
+        && existing().score <= 25000;
       allow create: if isValidId(entryId)
         && isVerified()
         && isValidLeaderboardEntry(incoming())
