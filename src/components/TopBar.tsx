@@ -6,7 +6,7 @@ interface TopBarProps {
   user: User | null;
   authLoading: boolean;
   onNavigate: (target: 'TITLE_MENU' | 'LEADERBOARD' | 'RULES') => void;
-  onSignIn: () => void;
+  onOpenAuth: (mode?: 'login' | 'register') => void;
   onSignOut: () => void;
 }
 
@@ -15,7 +15,7 @@ export function TopBar({
   user,
   authLoading,
   onNavigate,
-  onSignIn,
+  onOpenAuth,
   onSignOut,
 }: TopBarProps) {
   const isPlayContext =
@@ -68,27 +68,38 @@ export function TopBar({
           </button>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {authLoading ? (
             <span className="text-xs text-[#6E655B] whitespace-nowrap shrink-0">
               Betöltés...
             </span>
           ) : user ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              title={`Bejelentkezve: ${user.displayName || user.email || 'Játékos'}`}
-              className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[190px] truncate"
-            >
-              {user.displayName || 'Játékos'} · Kilépés
-            </button>
+            <>
+              {!user.emailVerified && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('login')}
+                  className="px-3 py-2 text-xs font-medium text-[#A6755D] bg-[#F3E9E2] border border-[#A6755D]/40 rounded-lg hover:bg-[#EBDDD3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  E-mail megerősítése
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={`Bejelentkezve: ${user.displayName || user.email || 'Játékos'}`}
+                className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[190px] truncate"
+              >
+                {user.displayName || user.email?.split('@')[0] || 'Játékos'} · Kilépés
+              </button>
+            </>
           ) : (
             <button
               type="button"
-              onClick={onSignIn}
+              onClick={() => onOpenAuth('login')}
               className="px-4 py-2 text-xs font-medium text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Belépés Google-fiókkal
+              Belépés / Regisztráció
             </button>
           )}
         </div>

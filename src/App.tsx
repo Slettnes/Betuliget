@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameBoard } from './components/GameBoard';
 import { LeaderboardView } from './components/LeaderboardView';
@@ -14,7 +15,6 @@ import {
   ensureUserProfile,
   getLocalDayString,
   recordRoundResult,
-  signInWithGoogle,
   signOutUser,
 } from './firebase';
 import type {
@@ -89,14 +89,15 @@ function BetuligetApp() {
   const [savingResult, setSavingResult] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [activeWorldPrompt, setActiveWorldPrompt] = useState<WorldPromptData | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
   const recentAnchorsRef = useRef<string[]>([]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      if (nextUser) {
+      if (nextUser && nextUser.emailVerified) {
         try {
           const loaded = await ensureUserProfile(nextUser);
           setProfile(loaded);
@@ -111,16 +112,22 @@ function BetuligetApp() {
     return unsub;
   }, []);
 
-  const handleSignIn = async () => {
-    setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Nem sikerült a Google-bejelentkezés.',
-      );
+  const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const handleVerifiedAuthSuccess = useCallback(async (verifiedUser: User) => {
+    setUser(verifiedUser);
+    if (verifiedUser.emailVerified) {
+      try {
+        const loaded = await ensureUserProfile(verifiedUser);
+        setProfile(loaded);
+      } catch (err) {
+        console.error('Failed to load profile after verification:', err);
+      }
     }
-  };
+  }, []);
 
   const handleSignOut = async () => {
     await signOutUser();
@@ -155,6 +162,13 @@ function BetuligetApp() {
 
       if (!user) {
         setSaveMessage(null);
+        return;
+      }
+
+      if (!user.emailVerified) {
+        setSaveMessage(
+          'A pontszám toplistára mentéséhez erősítsd meg az e-mail-címedet a kiküldött levélben található linkkel.',
+        );
         return;
       }
 
@@ -200,20 +214,23 @@ function BetuligetApp() {
         user={user}
         authLoading={authLoading}
         onNavigate={(target) => setScreen(target)}
-        onSignIn={handleSignIn}
+        onOpenAuth={openAuthModal}
         onSignOut={handleSignOut}
       />
 
-      {authError && (
+      {user && !user.emailVerified && (
         <div className="max-w-6xl mx-auto w-full px-6 pt-4">
-          <div className="bg-[#F3E9E2] border border-[#A6755D]/40 text-[#2E2A25] text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4">
-            <span>{authError}</span>
+          <div className="bg-[#F3E9E2] border border-[#A6755D]/40 text-[#2E2A25] text-xs px-4 py-2.5 rounded-lg flex flex-wrap items-center justify-between gap-4">
+            <span>
+              Az e-mail-címed (<strong>{user.email}</strong>) még megerősítésre vár — a kiküldött
+              linkre kattintás után tudod menteni az eredményeidet a toplistára.
+            </span>
             <button
               type="button"
-              onClick={() => setAuthError(null)}
-              className="underline cursor-pointer shrink-0"
+              onClick={() => openAuthModal('login')}
+              className="underline font-medium text-[#8E614B] hover:text-[#2E2A25] cursor-pointer shrink-0"
             >
-              Bezárás
+              Megerősítés ellenőrzése / újraküldés
             </button>
           </div>
         </div>
@@ -230,7 +247,7 @@ function BetuligetApp() {
             onToggleMute={handleToggleMute}
             onStartGame={startNewRound}
             onOpenLeaderboard={() => setScreen('LEADERBOARD')}
-            onSignIn={handleSignIn}
+            onSignIn={() => openAuthModal('login')}
           />
         )}
 
@@ -257,7 +274,7 @@ function BetuligetApp() {
               setActiveWorldPrompt(promptData);
               setScreen('REWARD_WORLD');
             }}
-            onSignIn={handleSignIn}
+            onSignIn={() => openAuthModal('login')}
           />
         )}
 
@@ -278,6 +295,14 @@ function BetuligetApp() {
 
         {screen === 'RULES' && <RulesView onStartGame={startNewRound} />}
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
+        currentUser={user}
+        onClose={() => setAuthModalOpen(false)}
+        onVerifiedSuccess={handleVerifiedAuthSuccess}
+      />
 
       <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-5 px-6 text-xs text-[#6E655B]">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">

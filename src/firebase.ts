@@ -1,9 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -27,6 +32,7 @@ import type { LeaderboardEntry, UserProfile } from './types/game';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.languageCode = 'hu';
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -113,9 +119,71 @@ function sanitizeDisplayName(raw: string | null | undefined): string {
   return trimmed.slice(0, 80);
 }
 
+export function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Ezzel az e-mail-címmel már létezik regisztrált fiók. Lépj be a Bejelentkezés fülön.';
+    case 'auth/invalid-email':
+      return 'Kérjük, adj meg egy érvényes e-mail-címet.';
+    case 'auth/weak-password':
+      return 'A jelszó túl gyenge. Legalább 6 karakterből álljon (tartalmazzon betűt és számot).';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Hibás e-mail-cím vagy jelszó.';
+    case 'auth/too-many-requests':
+      return 'Túl sok próbálkozás történt rövid idő alatt. Kérjük, várj egy kicsit, majd próbáld újra.';
+    case 'auth/popup-closed-by-user':
+      return 'A Google-bejelentkezési ablak bezáródott a folyamat befejezése előtt.';
+    case 'auth/operation-not-allowed':
+      return 'Az e-mailes regisztráció még nincs bekapcsolva a Firebase Console-ban (Authentication → Sign-in method).';
+    default:
+      return err instanceof Error ? err.message : 'Ismeretlen hitelesítési hiba történt.';
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
+}
+
+export async function registerWithEmail(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<User> {
+  const cleanEmail = email.trim();
+  const cleanName = sanitizeDisplayName(displayName || cleanEmail.split('@')[0]);
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  await updateProfile(cred.user, { displayName: cleanName });
+  await sendEmailVerification(cred.user);
+  return cred.user;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return result.user;
+}
+
+export async function resendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+  const cur = auth.currentUser;
+  if (!cur) return null;
+  await cur.reload();
+  await cur.getIdToken(true);
+  return auth.currentUser;
 }
 
 export async function signOutUser(): Promise<void> {

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Play, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { UserProfile } from '../types/game';
+import heroMeadowImg from '../assets/images/betuliget_hero_meadow_1797589399083.jpg';
+import groveEmblemImg from '../assets/images/betuliget_grove_emblem_1797589398675.jpg';
 
 interface TitleViewProps {
   user: User | null;
@@ -115,7 +117,7 @@ export function TitleView({
                   onClick={onSignIn}
                   className="underline underline-offset-2 text-[#5D7357] hover:text-[#465941] font-medium cursor-pointer"
                 >
-                  lépj be Google-fiókkal
+                  lépj be vagy regisztrálj (Google / e-mail)
                 </button>
                 .
               </p>
@@ -126,7 +128,7 @@ export function TitleView({
         <div className="lg:col-span-6 relative rounded-xl overflow-hidden border border-[#DDD4C6] bg-[#EFEAE0] min-h-[300px]">
           {!heroError ? (
             <img
-              src="/src/assets/images/betuliget_hero_meadow_1797589399083.jpg"
+              src={heroMeadowImg}
               alt="Pasztell földszínekkel festett tölgyfaliget és nyugodt ösvény"
               referrerPolicy="no-referrer"
               onError={() => setHeroError(true)}
@@ -170,7 +172,7 @@ export function TitleView({
           <div className="w-20 h-20 rounded-lg overflow-hidden border border-[#DDD4C6] bg-[#EFEAE0] shrink-0">
             {!emblemError ? (
               <img
-                src="/src/assets/images/betuliget_grove_emblem_1797589398675.jpg"
+                src={groveEmblemImg}
                 alt="Mohás tölgyág és agyag betűlapkák vásznon"
                 referrerPolicy="no-referrer"
                 onError={() => setEmblemError(true)}

@@ -57,7 +57,11 @@ export function RewardWorldView({
         setStatus('connecting');
         setErrorText(null);
 
-        const res = await fetch('/api/world/session', { method: 'POST' });
+        const res = await fetch('./api/world/session', { method: 'POST' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('A Genie 4 élő jutalomvilág indításához futó Node.js háttérszerver szükséges.');
+        }
         const payload = await res.json();
         if (!res.ok) {
           throw new Error(payload.error || 'Nem sikerült elindítani a Genie 4 munkamenetet.');

@@ -68,12 +68,18 @@ export function RoundSummary({
     setPromptLoading(true);
     setPromptError(null);
 
-    fetch('/api/world/prompt', {
+    fetch('./api/world/prompt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ words: solvedWords.map((w) => w.word) }),
     })
       .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error(
+            'A 3D jutalompálya csak Node.js szerverrel és fizetős Gemini API-kulccsal érhető el — a szókirakó, a napi sorozat és a toplista viszont teljes értékűen működik.',
+          );
+        }
         const data = await res.json();
         if (!res.ok) {
           throw new Error(data.error || 'Nem sikerült elkészíteni a jutalomvilág témáját.');
@@ -168,6 +174,18 @@ export function RoundSummary({
             <span>Eredmény és napi sorozat mentése a toplistára...</span>
           ) : saveMessage ? (
             <span>{saveMessage}</span>
+          ) : user && !user.emailVerified ? (
+            <span>
+              Az e-mail-címed még megerősítésre vár.{' '}
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="underline underline-offset-2 text-[#A6755D] font-medium cursor-pointer"
+              >
+                Megerősítés ellenőrzése / újraküldés
+              </button>{' '}
+              a toplista-mentéshez.
+            </span>
           ) : !user ? (
             <span>
               Vendégként játszottál.{' '}
@@ -176,7 +194,7 @@ export function RoundSummary({
                 onClick={onSignIn}
                 className="underline underline-offset-2 text-[#5D7357] font-medium cursor-pointer"
               >
-                Lépj be Google-fiókkal
+                Lépj be vagy regisztrálj (Google / e-mail)
               </button>{' '}
               a következő körtől a közös toplista és a napi sorozat szinkronizálásához.
             </span>

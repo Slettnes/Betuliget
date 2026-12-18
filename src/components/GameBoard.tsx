@@ -189,12 +189,13 @@ export function GameBoard({
     setFeedback({ kind: 'info', text: `„${rawWord}” ellenőrzése...` });
 
     try {
-      const res = await fetch('/api/words/validate', {
+      const res = await fetch('./api/words/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ word: normalized }),
       });
-      if (!res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
         serverValidatorDisabled = true;
         soundEngine.playWordRejected();
         setComboCount(0);
