@@ -77,6 +77,40 @@ export function GameBoard({
     [rackOrder, usedIds],
   );
 
+  const allRoundWords = useMemo(() => {
+    const unique = new Set<string>(
+      puzzle.possibleWords.map((w) => w.toLocaleLowerCase('hu-HU')),
+    );
+    for (const item of solvedWords) {
+      unique.add(item.word.toLocaleLowerCase('hu-HU'));
+    }
+    return Array.from(unique);
+  }, [puzzle.possibleWords, solvedWords]);
+
+  const lengthBreakdown = useMemo(() => {
+    const totalByLen = new Map<number, number>();
+    const foundByLen = new Map<number, number>();
+    for (const w of allRoundWords) {
+      totalByLen.set(w.length, (totalByLen.get(w.length) ?? 0) + 1);
+    }
+    for (const s of solvedWords) {
+      const len = s.word.length;
+      foundByLen.set(len, (foundByLen.get(len) ?? 0) + 1);
+    }
+    const items: { length: number; found: number; total: number }[] = [];
+    for (let len = 3; len <= 8; len++) {
+      const total = totalByLen.get(len) ?? 0;
+      if (total > 0) {
+        items.push({
+          length: len,
+          found: foundByLen.get(len) ?? 0,
+          total,
+        });
+      }
+    }
+    return items;
+  }, [allRoundWords, solvedWords]);
+
   const totalScore = useMemo(
     () => solvedWords.reduce((sum, w) => sum + w.score, 0),
     [solvedWords],
@@ -333,66 +367,96 @@ export function GameBoard({
   return (
     <main className="max-w-6xl mx-auto px-6 py-8 space-y-6">
       {/* Unobtrusive Top HUD */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-6 tabular-nums">
-          <div>
-            <span className="block text-xs text-[#6E655B]">Hátralévő idő</span>
-            <span
-              className={`font-mono text-2xl font-semibold ${
-                timeLeft <= 10 ? 'text-[#A6755D]' : 'text-[#2E2A25]'
-              }`}
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl px-6 py-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-6 tabular-nums">
+            <div>
+              <span className="block text-xs text-[#6E655B]">Hátralévő idő</span>
+              <span
+                className={`font-mono text-2xl font-semibold ${
+                  timeLeft <= 10 ? 'text-[#A6755D]' : 'text-[#2E2A25]'
+                }`}
+              >
+                {timeLeft} mp
+              </span>
+            </div>
+
+            <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+
+            <div>
+              <span className="block text-xs text-[#6E655B]">Összpontszám</span>
+              <span className="font-mono text-2xl font-semibold text-[#5D7357]">
+                {totalScore} pt
+              </span>
+            </div>
+
+            <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+
+            <div>
+              <span className="block text-xs text-[#6E655B]">Megtalált szavak</span>
+              <span className="font-mono text-2xl font-semibold text-[#2E2A25]">
+                {solvedWords.length} / {allRoundWords.length}
+              </span>
+            </div>
+
+            {comboCount >= 2 && (
+              <>
+                <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+                <div>
+                  <span className="block text-xs text-[#6E655B]">Sorozat-szorzó</span>
+                  <span className="font-mono text-lg font-semibold text-[#A6755D]">
+                    ×{Math.min(1.5, 1 + (comboCount - 1) * 0.1).toFixed(1)}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Hangok bekapcsolása' : 'Hangok némítása'}
+              className="p-2.5 text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors cursor-pointer"
             >
-              {timeLeft} mp
-            </span>
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={finishNow}
+              className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Kör befejezése
+            </button>
           </div>
-
-          <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
-
-          <div>
-            <span className="block text-xs text-[#6E655B]">Összpontszám</span>
-            <span className="font-mono text-2xl font-semibold text-[#5D7357]">
-              {totalScore} pt
-            </span>
-          </div>
-
-          <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
-
-          <div>
-            <span className="block text-xs text-[#6E655B]">Megtalált szavak</span>
-            <span className="font-mono text-2xl font-semibold text-[#2E2A25]">
-              {solvedWords.length} / {Math.max(puzzle.possibleWords.length, solvedWords.length)}
-            </span>
-          </div>
-
-          {comboCount >= 2 && (
-            <>
-              <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
-              <div>
-                <span className="block text-xs text-[#6E655B]">Sorozat-szorzó</span>
-                <span className="font-mono text-lg font-semibold text-[#A6755D]">
-                  ×{Math.min(1.5, 1 + (comboCount - 1) * 0.1).toFixed(1)}
-                </span>
-              </div>
-            </>
-          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Hangok bekapcsolása' : 'Hangok némítása'}
-            className="p-2.5 text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={finishNow}
-            className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Kör befejezése
-          </button>
+        {/* Word count breakdown by letter length */}
+        <div className="border-t border-[#EFEAE0] pt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+          <span className="text-[#6E655B] font-medium whitespace-nowrap">
+            Kirakható szavak ({allRoundWords.length} db):
+          </span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+            {lengthBreakdown.map((item) => {
+              const complete = item.found >= item.total;
+              return (
+                <span
+                  key={item.length}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    complete ? 'text-[#465941] font-semibold' : 'text-[#2E2A25]'
+                  }`}
+                >
+                  <span className="text-[#6E655B] font-normal">{item.length} betűs:</span>
+                  <span className="font-mono font-semibold">
+                    {item.found}/{item.total}
+                  </span>
+                  {complete && (
+                    <Check className="w-3.5 h-3.5 text-[#5D7357]" aria-label="Mind megtalálva" />
+                  )}
+                </span>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -554,7 +618,7 @@ export function GameBoard({
               Kirakott szavak
             </h2>
             <span className="text-xs font-mono text-[#6E655B] tabular-nums">
-              {solvedWords.length} db
+              {solvedWords.length} / {allRoundWords.length} db
             </span>
           </div>
 

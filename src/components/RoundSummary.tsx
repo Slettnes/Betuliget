@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Compass, RotateCw, Trophy } from 'lucide-react';
+import { Check, Compass, RotateCw, Trophy, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { RoundPuzzle, SolvedWord, UserProfile, WorldPromptData } from '../types/game';
 
@@ -31,6 +31,7 @@ export function RoundSummary({
   const [promptLoading, setPromptLoading] = useState(false);
   const [promptError, setPromptError] = useState<string | null>(null);
   const [worldPromptData, setWorldPromptData] = useState<WorldPromptData | null>(null);
+  const [wordFilter, setWordFilter] = useState<'all' | 'found' | 'missed'>('all');
 
   const totalScore = useMemo(
     () => solvedWords.reduce((sum, w) => sum + w.score, 0),
@@ -47,15 +48,62 @@ export function RoundSummary({
     return [...solvedWords].sort((a, b) => b.score - a.score)[0];
   }, [solvedWords]);
 
-  const solvedSet = useMemo(
-    () => new Set(solvedWords.map((w) => w.word.toLocaleLowerCase('hu-HU'))),
-    [solvedWords],
+  const solvedMap = useMemo(() => {
+    const map = new Map<string, SolvedWord>();
+    for (const item of solvedWords) {
+      map.set(item.word.toLocaleLowerCase('hu-HU'), item);
+    }
+    return map;
+  }, [solvedWords]);
+
+  const allRoundWords = useMemo(() => {
+    const unique = new Set<string>(
+      puzzle.possibleWords.map((w) => w.toLocaleLowerCase('hu-HU')),
+    );
+    for (const key of solvedMap.keys()) {
+      unique.add(key);
+    }
+    return Array.from(unique).sort(
+      (a, b) => b.length - a.length || a.localeCompare(b, 'hu-HU'),
+    );
+  }, [puzzle.possibleWords, solvedMap]);
+
+  const missedCount = useMemo(
+    () => allRoundWords.filter((w) => !solvedMap.has(w)).length,
+    [allRoundWords, solvedMap],
   );
 
-  const missedWords = useMemo(
-    () => puzzle.possibleWords.filter((w) => !solvedSet.has(w)).slice(0, 24),
-    [puzzle.possibleWords, solvedSet],
-  );
+  const wordsByLength = useMemo(() => {
+    const groups: {
+      length: number;
+      totalInLength: number;
+      foundInLength: number;
+      words: { word: string; solved: SolvedWord | undefined }[];
+    }[] = [];
+
+    for (let len = 8; len >= 3; len--) {
+      const ofLen = allRoundWords.filter((w) => w.length === len);
+      if (ofLen.length === 0) continue;
+      const foundInLength = ofLen.filter((w) => solvedMap.has(w)).length;
+      const visible = ofLen
+        .filter((w) => {
+          if (wordFilter === 'found') return solvedMap.has(w);
+          if (wordFilter === 'missed') return !solvedMap.has(w);
+          return true;
+        })
+        .map((w) => ({ word: w, solved: solvedMap.get(w) }));
+
+      if (visible.length > 0) {
+        groups.push({
+          length: len,
+          totalInLength: ofLen.length,
+          foundInLength,
+          words: visible,
+        });
+      }
+    }
+    return groups;
+  }, [allRoundWords, solvedMap, wordFilter]);
 
   useEffect(() => {
     if (solvedWords.length === 0) {
@@ -145,7 +193,7 @@ export function RoundSummary({
           <div>
             <span className="block text-xs text-[#6E655B]">Kirakott szavak</span>
             <span className="font-mono text-2xl font-semibold text-[#2E2A25]">
-              {solvedWords.length} db
+              {solvedWords.length} / {allRoundWords.length} db
             </span>
           </div>
           <div>
@@ -253,32 +301,120 @@ export function RoundSummary({
         )}
       </section>
 
-      {/* Missed / Discoverable Words from the Rack */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
-            További kirakható szavak ebből a készletből
-          </h2>
-          <span className="text-xs font-mono text-[#6E655B] tabular-nums">
-            Összesen {puzzle.possibleWords.length} szó a szótárban
-          </span>
+      {/* Full Word List: Found vs Missed */}
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
+              Kirakható szavak ebből a készletből
+            </h2>
+            <p className="text-xs text-[#6E655B] tabular-nums">
+              Összesen {allRoundWords.length} szó · Megtalálva: {solvedMap.size} · Kimaradt:{' '}
+              {missedCount}
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-1 bg-[#EFEAE0] rounded-lg tabular-nums">
+            <button
+              type="button"
+              onClick={() => setWordFilter('all')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                wordFilter === 'all'
+                  ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
+                  : 'text-[#6E655B] hover:text-[#2E2A25]'
+              }`}
+            >
+              Mind ({allRoundWords.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setWordFilter('found')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                wordFilter === 'found'
+                  ? 'bg-[#FCFBF8] text-[#465941] shadow-xs'
+                  : 'text-[#6E655B] hover:text-[#2E2A25]'
+              }`}
+            >
+              Megtalált ({solvedMap.size})
+            </button>
+            <button
+              type="button"
+              onClick={() => setWordFilter('missed')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                wordFilter === 'missed'
+                  ? 'bg-[#FCFBF8] text-[#A6755D] shadow-xs'
+                  : 'text-[#6E655B] hover:text-[#2E2A25]'
+              }`}
+            >
+              Kimaradt ({missedCount})
+            </button>
+          </div>
         </div>
 
-        {missedWords.length === 0 ? (
-          <p className="text-sm text-[#5D7357]">
-            Gratulálunk, az összes szótári szót megtaláltad ebből a készletből!
+        {wordsByLength.length === 0 ? (
+          <p className="text-sm text-[#6E655B] py-2">
+            {wordFilter === 'found'
+              ? 'Ebben a körben nem találtál meg szót.'
+              : wordFilter === 'missed'
+                ? 'Gratulálunk, az összes szótári szót megtaláltad ebből a készletből!'
+                : 'Nincs megjeleníthető szó ebben a készletben.'}
           </p>
         ) : (
-          <p className="text-sm leading-relaxed text-[#6E655B]">
-            {missedWords.map((word, i) => (
-              <span key={word}>
-                <span className="font-medium text-[#2E2A25]">
-                  {word.toLocaleUpperCase('hu-HU')}
-                </span>
-                {i < missedWords.length - 1 ? ' · ' : ''}
-              </span>
+          <div className="space-y-5">
+            {wordsByLength.map((group) => (
+              <div key={group.length} className="border-t border-[#EFEAE0] pt-5 space-y-3">
+                <h3 className="text-xs font-medium text-[#6E655B] tabular-nums">
+                  {group.length} betűs szavak · {group.foundInLength} / {group.totalInLength}{' '}
+                  megtalálva
+                </h3>
+                <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                  {group.words.map(({ word, solved }) => (
+                    <li
+                      key={word}
+                      title={
+                        solved
+                          ? `Megtalált szó (+${solved.score} pont)`
+                          : 'Nem találtad meg ebben a körben'
+                      }
+                      className={`px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-sm ${
+                        solved
+                          ? 'bg-[#E8EDE5]/75 text-[#2E2A25]'
+                          : 'bg-[#F7F4EE]/75 text-[#6E655B]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        {solved ? (
+                          <Check
+                            className="w-3.5 h-3.5 text-[#465941] shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <X
+                            className="w-3.5 h-3.5 text-[#A6755D]/75 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={`tracking-wide truncate ${
+                            solved ? 'font-semibold text-[#2E2A25]' : 'font-medium text-[#2E2A25]/80'
+                          }`}
+                        >
+                          {word.toLocaleUpperCase('hu-HU')}
+                        </span>
+                      </span>
+                      {solved ? (
+                        <span className="font-mono text-xs font-semibold text-[#465941] tabular-nums shrink-0">
+                          +{solved.score}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[#A6755D] shrink-0">kimaradt</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </p>
+          </div>
         )}
       </section>
     </main>
