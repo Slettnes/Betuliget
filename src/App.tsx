@@ -4,6 +4,7 @@ import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameBoard } from './components/GameBoard';
 import { LeaderboardView } from './components/LeaderboardView';
+import { LegalView } from './components/LegalView';
 import { RewardWorldView } from './components/RewardWorldView';
 import { RoundSummary } from './components/RoundSummary';
 import { RulesView } from './components/RulesView';
@@ -97,6 +98,28 @@ function BetuligetApp() {
   const [authNotice, setAuthNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const recentAnchorsRef = useRef<string[]>([]);
+
+  const navigateScreen = useCallback((target: GameScreen) => {
+    setScreen(target);
+    if (target === 'PRIVACY') {
+      window.location.hash = 'adatvedelem';
+    } else if (target === 'TERMS') {
+      window.location.hash = 'feltetelek';
+    } else if (window.location.hash === '#adatvedelem' || window.location.hash === '#feltetelek') {
+      window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      if (window.location.hash === '#adatvedelem') setScreen('PRIVACY');
+      else if (window.location.hash === '#feltetelek') setScreen('TERMS');
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
@@ -405,6 +428,7 @@ function BetuligetApp() {
           <RewardWorldView
             promptData={activeWorldPrompt}
             solvedWords={lastSolved.map((w) => w.word)}
+            score={lastSolved.reduce((sum, w) => sum + w.score, 0)}
             onExit={() => setScreen('ROUND_SUMMARY')}
           />
         )}
@@ -417,6 +441,22 @@ function BetuligetApp() {
         )}
 
         {screen === 'RULES' && <RulesView onStartGame={startNewRound} />}
+
+        {screen === 'PRIVACY' && (
+          <LegalView
+            kind="privacy"
+            onBack={() => navigateScreen('TITLE_MENU')}
+            onSwitch={(target) => navigateScreen(target)}
+          />
+        )}
+
+        {screen === 'TERMS' && (
+          <LegalView
+            kind="terms"
+            onBack={() => navigateScreen('TITLE_MENU')}
+            onSwitch={(target) => navigateScreen(target)}
+          />
+        )}
       </div>
 
       <AuthModal
@@ -425,12 +465,31 @@ function BetuligetApp() {
         currentUser={user}
         onClose={() => setAuthModalOpen(false)}
         onVerifiedSuccess={handleVerifiedAuthSuccess}
+        onOpenLegal={(target) => {
+          setAuthModalOpen(false);
+          navigateScreen(target);
+        }}
       />
 
       <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-4 px-4 sm:px-6 text-xs text-[#6E655B]">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <span>Betűliget · Magyar szókirakó játék</span>
-          <span>60 másodperces körök · Nehézségi pontozás · Napi sorozat</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button
+              type="button"
+              onClick={() => navigateScreen('PRIVACY')}
+              className="hover:text-[#2E2A25] underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Adatvédelmi tájékoztató
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateScreen('TERMS')}
+              className="hover:text-[#2E2A25] underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Felhasználási feltételek
+            </button>
+          </div>
         </div>
       </footer>
     </div>

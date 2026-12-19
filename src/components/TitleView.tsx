@@ -187,7 +187,8 @@ export function TitleView({
               Szavakból születő táj
             </h2>
             <p className="text-sm leading-relaxed text-[#6E655B]">
-              A kör végén a kirakott szavaidból bejárható interaktív jutalomvilág épül.
+              A kör végén a kirakott szavaidból élő, menthető képeslap-táj születik különböző
+              napszakokkal.
             </p>
           </div>
         </article>

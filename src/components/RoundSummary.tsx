@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Compass, RotateCw, Trophy, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Compass, Download, RotateCw, Trophy, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { RoundPuzzle, SolvedWord, UserProfile, WorldPromptData } from '../types/game';
+import {
+  analyzeRoundScene,
+  buildLocalWorldPromptData,
+  downloadPostcardPng,
+  renderRewardScene,
+} from '../utils/rewardScene';
 
 interface RoundSummaryProps {
   puzzle: RoundPuzzle;
@@ -28,10 +34,15 @@ export function RoundSummary({
   onEnterRewardWorld,
   onSignIn,
 }: RoundSummaryProps) {
-  const [promptLoading, setPromptLoading] = useState(false);
-  const [promptError, setPromptError] = useState<string | null>(null);
-  const [worldPromptData, setWorldPromptData] = useState<WorldPromptData | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [wordFilter, setWordFilter] = useState<'all' | 'found' | 'missed'>('all');
+
+  const solvedWordStrings = useMemo(() => solvedWords.map((w) => w.word), [solvedWords]);
+  const rewardScene = useMemo(() => analyzeRoundScene(solvedWordStrings), [solvedWordStrings]);
+  const worldPromptData = useMemo(
+    () => buildLocalWorldPromptData(solvedWordStrings),
+    [solvedWordStrings],
+  );
 
   const totalScore = useMemo(
     () => solvedWords.reduce((sum, w) => sum + w.score, 0),
@@ -106,54 +117,45 @@ export function RoundSummary({
   }, [allRoundWords, solvedMap, wordFilter]);
 
   useEffect(() => {
-    if (solvedWords.length === 0) {
-      setWorldPromptData(null);
-      setPromptError(null);
-      return;
-    }
+    if (solvedWords.length === 0) return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-    let cancelled = false;
-    setPromptLoading(true);
-    setPromptError(null);
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    fetch('./api/world/prompt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ words: solvedWords.map((w) => w.word) }),
-    })
-      .then(async (res) => {
-        const contentType = res.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          throw new Error(
-            'A 3D jutalompálya csak Node.js szerverrel és fizetős Gemini API-kulccsal érhető el — a szókirakó, a napi sorozat és a toplista viszont teljes értékűen működik.',
-          );
-        }
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Nem sikerült elkészíteni a jutalomvilág témáját.');
-        }
-        return data as WorldPromptData;
-      })
-      .then((data) => {
-        if (!cancelled) {
-          setWorldPromptData(data);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setPromptError(err instanceof Error ? err.message : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setPromptLoading(false);
-        }
-      });
+    let rafId = 0;
+    const startMs = performance.now();
 
-    return () => {
-      cancelled = true;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(280, Math.round(rect.width * dpr));
+      canvas.height = Math.max(160, Math.round(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-  }, [solvedWords]);
+    resize();
+    window.addEventListener('resize', resize);
+
+    const draw = (now: number) => {
+      const rect = canvas.getBoundingClientRect();
+      renderRewardScene(ctx, rect.width, rect.height, rewardScene, {
+        timeSec: prefersReduced ? 1.5 : (now - startMs) / 1000,
+      });
+      if (!prefersReduced) {
+        rafId = window.requestAnimationFrame(draw);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(draw);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [rewardScene, solvedWords.length]);
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5 sm:space-y-8">
@@ -250,54 +252,64 @@ export function RoundSummary({
         </div>
       </section>
 
-      {/* Thematic Reward World (Genie 4) */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-8 space-y-4 sm:space-y-5">
+      {/* Free Local Living Postcard Reward */}
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-8 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-xs font-medium text-[#5D7357]">
-              Jutalompálya a kirakott szavaidból (Genie 4)
+              Jutalom képeslap a kirakott szavaidból
             </p>
             <h2 className="font-display text-2xl font-semibold text-[#2E2A25]">
-              {worldPromptData
-                ? worldPromptData.hungarianThemeTitle
-                : solvedWords.length > 0
-                  ? 'A táj összeállítása folyamatban...'
-                  : 'Rakj ki legalább egy szót a jutalompályához'}
+              {solvedWords.length > 0
+                ? rewardScene.title
+                : 'Rakj ki legalább egy szót a saját tájképedhez'}
             </h2>
+            {solvedWords.length > 0 && (
+              <p className="text-sm leading-relaxed text-[#6E655B]">
+                {rewardScene.description}
+              </p>
+            )}
           </div>
 
-          {worldPromptData && (
-            <button
-              type="button"
-              onClick={() => onEnterRewardWorld(worldPromptData)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#FCFBF8] bg-[#A6755D] rounded-lg hover:bg-[#8E614B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Compass className="w-4 h-4" />
-              Jutalompálya megnyitása
-            </button>
+          {solvedWords.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => onEnterRewardWorld(worldPromptData)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Compass className="w-4 h-4" />
+                Teljes nézet
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadPostcardPng(rewardScene, {
+                    score: totalScore,
+                    wordsCount: solvedWords.length,
+                  })
+                }
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Mentés képként
+              </button>
+            </div>
           )}
         </div>
 
-        {promptLoading && (
-          <p className="text-sm text-[#6E655B]">
-            A kirakott szavak jelentéséből most születik meg a felfedezhető táj leírása...
-          </p>
-        )}
-
-        {promptError && (
-          <p className="text-sm text-[#A6755D]">{promptError}</p>
-        )}
-
-        {worldPromptData && (
-          <div className="space-y-3">
-            <p className="text-sm leading-relaxed text-[#6E655B]">
-              {worldPromptData.hungarianDescription}
-            </p>
-            <p className="text-xs text-[#6E655B]">
-              A felfedező módban WASD vagy nyílbillentyűkkel sétálhatsz a legfeljebb 120 másodperces
-              valós idejű világban.
-            </p>
-          </div>
+        {solvedWords.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onEnterRewardWorld(worldPromptData)}
+            className="w-full block rounded-xl overflow-hidden border border-[#DDD4C6] bg-[#EFEAE0] aspect-[16/9] sm:aspect-[21/9] cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#5D7357]"
+            aria-label="Jutalom képeslap megnyitása teljes nézetben"
+          >
+            <canvas
+              ref={previewCanvasRef}
+              className="w-full h-full block group-hover:scale-[1.01] transition-transform duration-300"
+            />
+          </button>
         )}
       </section>
 

@@ -4,7 +4,9 @@ export type GameScreen =
   | 'ROUND_SUMMARY'
   | 'REWARD_WORLD'
   | 'LEADERBOARD'
-  | 'RULES';
+  | 'RULES'
+  | 'PRIVACY'
+  | 'TERMS';
 
 export interface LetterTile {
   id: string;

@@ -17,6 +17,7 @@ interface AuthModalProps {
   currentUser: User | null;
   onClose: () => void;
   onVerifiedSuccess: (user: User) => Promise<void> | void;
+  onOpenLegal?: (target: 'PRIVACY' | 'TERMS') => void;
 }
 
 const CAPTCHA_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -37,6 +38,7 @@ export function AuthModal({
   currentUser,
   onClose,
   onVerifiedSuccess,
+  onOpenLegal,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'verify'>('login');
   const [displayName, setDisplayName] = useState('');
@@ -635,6 +637,28 @@ export function AuthModal({
               </form>
             )}
           </>
+        )}
+
+        {onOpenLegal && (
+          <p className="text-[11px] text-[#6E655B] text-center leading-relaxed pt-1 border-t border-[#EFEAE0]">
+            A belépéssel vagy regisztrációval elfogadod a{' '}
+            <button
+              type="button"
+              onClick={() => onOpenLegal('TERMS')}
+              className="underline underline-offset-2 hover:text-[#2E2A25] cursor-pointer"
+            >
+              Felhasználási feltételeket
+            </button>{' '}
+            és az{' '}
+            <button
+              type="button"
+              onClick={() => onOpenLegal('PRIVACY')}
+              className="underline underline-offset-2 hover:text-[#2E2A25] cursor-pointer"
+            >
+              Adatvédelmi tájékoztatót
+            </button>
+            .
+          </p>
         )}
       </div>
     </div>
