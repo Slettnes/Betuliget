@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Delete, RotateCcw, Shuffle, Volume2, VolumeX } from 'lucide-react';
+import { Check, CircleDot, Delete, LayoutGrid, RotateCcw, Shuffle, Volume2, VolumeX } from 'lucide-react';
 import { addHungarianWord, isValidHungarianWord, scoreWord } from '../data/hungarianLexicon';
 import type { LetterTile, RoundPuzzle, SolvedWord } from '../types/game';
 import { soundEngine } from '../utils/sound';
+import { LetterWheel } from './LetterWheel';
 
 interface GameBoardProps {
   puzzle: RoundPuzzle;
@@ -12,7 +13,22 @@ interface GameBoardProps {
 }
 
 const ROUND_SECONDS = 60;
+const INPUT_MODE_KEY = 'betuliget_input_mode';
+type InputMode = 'wheel' | 'rack';
 let serverValidatorDisabled = false;
+
+function getInitialInputMode(): InputMode {
+  if (typeof window === 'undefined') return 'rack';
+  try {
+    const saved = window.localStorage.getItem(INPUT_MODE_KEY);
+    if (saved === 'wheel' || saved === 'rack') return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  const isTouchPrimary =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  return isTouchPrimary || window.innerWidth < 1024 ? 'wheel' : 'rack';
+}
 
 export function GameBoard({
   puzzle,
@@ -31,6 +47,16 @@ export function GameBoard({
     text: string;
   } | null>(null);
   const [shakeTray, setShakeTray] = useState(false);
+  const [inputMode, setInputMode] = useState<InputMode>(getInitialInputMode);
+
+  const changeInputMode = useCallback((mode: InputMode) => {
+    setInputMode(mode);
+    try {
+      window.localStorage.setItem(INPUT_MODE_KEY, mode);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   const dragDataRef = useRef<{ source: 'tray' | 'rack'; index: number; tileId: string } | null>(
     null,
@@ -196,78 +222,107 @@ export function GameBoard({
     [comboCount],
   );
 
-  const submitWord = useCallback(async () => {
-    if (finishedRef.current || checkingWord) return;
-    const rawWord = trayTiles.map((t) => t.char).join('');
-    const normalized = rawWord.toLocaleLowerCase('hu-HU');
+  const submitWord = useCallback(
+    async (tilesOverride?: LetterTile[], clearOnReject = false) => {
+      if (finishedRef.current || checkingWord) return;
+      const activeTiles = tilesOverride ?? trayTiles;
+      const rawWord = activeTiles.map((t) => t.char).join('');
+      const normalized = rawWord.toLocaleLowerCase('hu-HU');
 
-    if (normalized.length < 3) {
-      soundEngine.playWordRejected();
-      setComboCount(0);
-      triggerShake('Legalább 3 betűből álló szót adj meg.');
-      return;
-    }
+      if (normalized.length < 3) {
+        soundEngine.playWordRejected();
+        setComboCount(0);
+        if (clearOnReject) setTrayTiles([]);
+        triggerShake('Legalább 3 betűből álló szót adj meg.');
+        return;
+      }
 
-    if (solvedRef.current.some((s) => s.word.toLocaleLowerCase('hu-HU') === normalized)) {
-      soundEngine.playWordRejected();
-      setComboCount(0);
-      triggerShake(`A(z) „${rawWord}” szót már megtaláltad ebben a körben.`);
-      return;
-    }
+      if (solvedRef.current.some((s) => s.word.toLocaleLowerCase('hu-HU') === normalized)) {
+        soundEngine.playWordRejected();
+        setComboCount(0);
+        if (clearOnReject) setTrayTiles([]);
+        triggerShake(`A(z) „${rawWord}” szót már megtaláltad ebben a körben.`);
+        return;
+      }
 
-    if (isValidHungarianWord(normalized)) {
-      addHungarianWord(normalized);
-      setTrayTiles([]);
-      acceptValidWord(rawWord, normalized);
-      return;
-    }
+      if (isValidHungarianWord(normalized)) {
+        addHungarianWord(normalized);
+        setTrayTiles([]);
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(14);
+          }
+        } catch {
+          // Ignore unsupported haptics
+        }
+        acceptValidWord(rawWord, normalized);
+        return;
+      }
 
-    if (serverValidatorDisabled) {
-      soundEngine.playWordRejected();
-      setComboCount(0);
-      triggerShake(`A(z) „${rawWord}” nem szerepel az elfogadott szótárban.`);
-      return;
-    }
+      if (serverValidatorDisabled) {
+        soundEngine.playWordRejected();
+        setComboCount(0);
+        if (clearOnReject) setTrayTiles([]);
+        triggerShake(`A(z) „${rawWord}” nem szerepel az elfogadott szótárban.`);
+        return;
+      }
 
-    setCheckingWord(true);
-    setFeedback({ kind: 'info', text: `„${rawWord}” ellenőrzése...` });
+      setCheckingWord(true);
+      if (clearOnReject) setTrayTiles([]);
+      setFeedback({ kind: 'info', text: `„${rawWord}” ellenőrzése...` });
 
-    try {
-      const res = await fetch('./api/words/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ word: normalized }),
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) {
+      try {
+        const res = await fetch('./api/words/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: normalized }),
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          serverValidatorDisabled = true;
+          soundEngine.playWordRejected();
+          setComboCount(0);
+          triggerShake(`A(z) „${rawWord}” nem szerepel az elfogadott szótárban.`);
+          return;
+        }
+        const data = (await res.json()) as { valid?: boolean; remoteUnavailable?: boolean };
+        if (data.remoteUnavailable) {
+          serverValidatorDisabled = true;
+        }
+        if (data.valid === true) {
+          addHungarianWord(normalized);
+          setTrayTiles([]);
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(14);
+            }
+          } catch {
+            // Ignore unsupported haptics
+          }
+          acceptValidWord(rawWord, normalized);
+        } else {
+          soundEngine.playWordRejected();
+          setComboCount(0);
+          triggerShake(`A(z) „${rawWord}” nem szerepel a magyar szótárban.`);
+        }
+      } catch {
         serverValidatorDisabled = true;
         soundEngine.playWordRejected();
         setComboCount(0);
         triggerShake(`A(z) „${rawWord}” nem szerepel az elfogadott szótárban.`);
-        return;
+      } finally {
+        setCheckingWord(false);
       }
-      const data = (await res.json()) as { valid?: boolean; remoteUnavailable?: boolean };
-      if (data.remoteUnavailable) {
-        serverValidatorDisabled = true;
-      }
-      if (data.valid === true) {
-        addHungarianWord(normalized);
-        setTrayTiles([]);
-        acceptValidWord(rawWord, normalized);
-      } else {
-        soundEngine.playWordRejected();
-        setComboCount(0);
-        triggerShake(`A(z) „${rawWord}” nem szerepel a magyar szótárban.`);
-      }
-    } catch {
-      serverValidatorDisabled = true;
-      soundEngine.playWordRejected();
-      setComboCount(0);
-      triggerShake(`A(z) „${rawWord}” nem szerepel az elfogadott szótárban.`);
-    } finally {
-      setCheckingWord(false);
-    }
-  }, [acceptValidWord, checkingWord, trayTiles, triggerShake]);
+    },
+    [acceptValidWord, checkingWord, trayTiles, triggerShake],
+  );
+
+  const handleSwipeSubmit = useCallback(
+    (swipedTiles: LetterTile[]) => {
+      void submitWord(swipedTiles, true);
+    },
+    [submitWord],
+  );
 
   // Direct Hungarian keyboard input
   useEffect(() => {
@@ -367,12 +422,12 @@ export function GameBoard({
   };
 
   const currentWord = trayTiles.map((t) => t.char).join('');
-  const currentPreviewReady =
+  const currentNormalized = currentWord.toLocaleLowerCase('hu-HU');
+  const currentIsDuplicate =
     currentWord.length >= 3 &&
-    isValidHungarianWord(currentWord) &&
-    !solvedWords.some(
-      (s) => s.word.toLocaleLowerCase('hu-HU') === currentWord.toLocaleLowerCase('hu-HU'),
-    );
+    solvedWords.some((s) => s.word.toLocaleLowerCase('hu-HU') === currentNormalized);
+  const currentPreviewReady =
+    currentWord.length >= 3 && isValidHungarianWord(currentWord) && !currentIsDuplicate;
 
   return (
     <main className="max-w-6xl mx-auto px-3 py-3 sm:px-6 sm:py-8 space-y-3 sm:space-y-6">
@@ -483,37 +538,89 @@ export function GameBoard({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Main Play Area */}
-        <section className="lg:col-span-8 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-4 sm:p-8 flex flex-col gap-3.5 sm:gap-6">
-          <div className="hidden sm:flex items-center justify-between gap-4">
-            <div className="space-y-1">
+        <section className="lg:col-span-8 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-3.5 sm:p-8 flex flex-col gap-3 sm:gap-5">
+          {/* Play toolbar: title + input mode switch */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="hidden sm:block space-y-0.5 min-w-0">
               <h1 className="font-display text-2xl font-semibold text-[#2E2A25]">
-                Betűtálca és szóalkotás
+                {inputMode === 'wheel' ? 'Húzható betűkerék' : 'Betűtálca és szóalkotás'}
               </h1>
               <p className="text-xs text-[#6E655B]">
-                Kattints a betűkre, húzd őket sorrendbe, vagy gépeld be billentyűzettel.
+                {inputMode === 'wheel'
+                  ? 'Húzd végig az ujjad a betűkön — elengedéskor azonnal beküldi a szót.'
+                  : 'Kattints a betűkre, húzd őket sorrendbe, vagy gépeld be billentyűzettel.'}
               </p>
             </div>
-            <span className="text-xs font-mono text-[#6E655B] tabular-nums whitespace-nowrap shrink-0">
-              3–8 betű · {trayTiles.length} kijelölve
+
+            <span className="sm:hidden text-xs font-mono text-[#6E655B] tabular-nums whitespace-nowrap">
+              {trayTiles.length}/8 betű
             </span>
+
+            <div
+              role="group"
+              aria-label="Beviteli mód"
+              className="inline-flex items-center gap-0.5 p-1 bg-[#EFEAE0] border border-[#DDD4C6]/80 rounded-lg shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => changeInputMode('wheel')}
+                aria-pressed={inputMode === 'wheel'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+                  inputMode === 'wheel'
+                    ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-sm'
+                    : 'text-[#6E655B] hover:text-[#2E2A25]'
+                }`}
+              >
+                <CircleDot className="w-3.5 h-3.5 shrink-0" />
+                <span>Kör</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => changeInputMode('rack')}
+                aria-pressed={inputMode === 'rack'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+                  inputMode === 'rack'
+                    ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-sm'
+                    : 'text-[#6E655B] hover:text-[#2E2A25]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>Tálca</span>
+              </button>
+            </div>
           </div>
 
           {/* Answer Tray */}
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleTrayContainerDrop}
-            className={`order-1 min-h-[68px] sm:min-h-[104px] rounded-xl border-2 border-dashed p-2 sm:p-4 flex flex-wrap sm:flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 transition-colors ${
-              currentPreviewReady
-                ? 'border-[#5D7357] bg-[#E8EDE5]/55'
-                : 'border-[#DDD4C6] bg-[#F7F4EE]'
+            className={`order-1 ${
+              inputMode === 'wheel' ? 'min-h-[58px] sm:min-h-[84px]' : 'min-h-[68px] sm:min-h-[104px]'
+            } rounded-xl border-2 border-dashed p-1.5 sm:p-4 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 transition-colors ${
+              currentIsDuplicate
+                ? 'border-[#A6755D] bg-[#F3E9E2]/60'
+                : currentPreviewReady
+                  ? 'border-[#5D7357] bg-[#E8EDE5]/55'
+                  : 'border-[#DDD4C6] bg-[#F7F4EE]'
             } ${shakeTray ? 'animate-gentle-shake' : ''}`}
           >
             {trayTiles.length === 0 ? (
               <p className="text-xs sm:text-sm text-[#6E655B] select-none text-center px-2">
-                <span className="sm:hidden">Érintsd meg a lenti betűket...</span>
-                <span className="hidden sm:inline">
-                  Válassz betűket alulról vagy kezdj el gépelni...
-                </span>
+                {inputMode === 'wheel' ? (
+                  <>
+                    <span className="sm:hidden">Húzd az ujjad a betűkön — elengedéskor beküldi</span>
+                    <span className="hidden sm:inline">
+                      Húzd sorrendben a betűket, vagy kezdj el gépelni...
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="sm:hidden">Érintsd meg a lenti betűket...</span>
+                    <span className="hidden sm:inline">
+                      Válassz betűket alulról vagy kezdj el gépelni...
+                    </span>
+                  </>
+                )}
               </p>
             ) : (
               trayTiles.map((tile, idx) => (
@@ -531,7 +638,11 @@ export function GameBoard({
                   }}
                   onClick={() => removeTrayTileAt(idx)}
                   title="Kattints a visszavételhez, vagy húzd másik helyre"
-                  className="animate-tile-pop relative w-[36px] h-[48px] sm:w-14 sm:h-16 md:w-16 md:h-[70px] bg-[#FCFBF8] border border-[#5D7357]/60 rounded-lg sm:rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-transform flex flex-col items-center justify-center cursor-pointer sm:cursor-grab sm:active:cursor-grabbing select-none touch-manipulation"
+                  className={`animate-tile-pop relative ${
+                    inputMode === 'wheel'
+                      ? 'w-[34px] h-[44px] sm:w-12 sm:h-14 md:w-14 md:h-16'
+                      : 'w-[36px] h-[48px] sm:w-14 sm:h-16 md:w-16 md:h-[70px]'
+                  } bg-[#FCFBF8] border border-[#5D7357]/60 rounded-lg sm:rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-transform flex flex-col items-center justify-center cursor-pointer sm:cursor-grab sm:active:cursor-grabbing select-none touch-manipulation`}
                 >
                   <span className="text-lg sm:text-2xl font-bold text-[#2E2A25] leading-none">
                     {tile.char}
@@ -558,96 +669,181 @@ export function GameBoard({
               >
                 {feedback.text}
               </p>
+            ) : currentIsDuplicate ? (
+              <p className="text-[#A6755D] font-medium">
+                Ezt a szót már megtaláltad ebben a körben.
+              </p>
             ) : currentPreviewReady ? (
-              <p className="text-[#5D7357] font-medium">
-                Érvényes szó — nyomd meg a Beküldést!
+              <p className="text-[#465941] font-medium">
+                {inputMode === 'wheel'
+                  ? 'Érvényes szó — engedd el a beküldéshez!'
+                  : 'Érvényes szó — nyomd meg a Beküldést!'}
               </p>
             ) : (
               <p className="text-xs text-[#6E655B]">
-                <span className="sm:hidden">3–8 betű · {trayTiles.length} kijelölve</span>
-                <span className="hidden sm:inline">
-                  Enter: beküldés · Backspace: visszatörlés · Szóköz: keverés · Esc: törlés
-                </span>
+                {inputMode === 'wheel' ? (
+                  <span>
+                    <span className="sm:hidden">Visszahúzással törölheted az utolsó betűt</span>
+                    <span className="hidden sm:inline">
+                      Húzás: azonnali beküldés · Visszahúzás: utolsó betű törlése · Szóköz: keverés
+                    </span>
+                  </span>
+                ) : (
+                  <span>
+                    <span className="sm:hidden">3–8 betű · {trayTiles.length} kijelölve</span>
+                    <span className="hidden sm:inline">
+                      Enter: beküldés · Backspace: visszatörlés · Szóköz: keverés · Esc: törlés
+                    </span>
+                  </span>
+                )}
               </p>
             )}
           </div>
 
-          {/* Available Scrambled Letter Rack: big 4x2 touch grid on mobile, row on desktop */}
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleRackDrop}
-            className="order-3 sm:order-4 pt-1 sm:pt-4 sm:border-t sm:border-[#EFEAE0] grid grid-cols-4 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
-          >
-            {rackOrder.map((tile, idx) => {
-              const isUsed = usedIds.has(tile.id);
-              return (
-                <button
-                  key={tile.id}
-                  type="button"
-                  disabled={isUsed}
-                  draggable={!isUsed}
-                  onDragStart={() => {
-                    dragDataRef.current = { source: 'rack', index: idx, tileId: tile.id };
+          {inputMode === 'wheel' ? (
+            <>
+              {/* Circular Swipe-to-Connect Letter Wheel */}
+              <div className="order-3 py-1 sm:py-2 w-full flex justify-center">
+                <LetterWheel
+                  tiles={rackOrder}
+                  trayTiles={trayTiles}
+                  isValidPreview={currentPreviewReady}
+                  isDuplicatePreview={currentIsDuplicate}
+                  disabled={checkingWord}
+                  onTrayChange={(next) => {
+                    setTrayTiles(next);
+                    setFeedback(null);
                   }}
-                  onClick={() => pickRackTile(tile)}
-                  className={`h-[62px] sm:w-14 sm:h-16 md:w-16 md:h-[70px] rounded-xl border flex flex-col items-center justify-center transition-all select-none touch-manipulation ${
-                    isUsed
-                      ? 'bg-[#EFEAE0]/50 border-[#DDD4C6]/60 text-[#6E655B]/30 cursor-default scale-95'
-                      : 'bg-[#FCFBF8] border-[#DDD4C6] text-[#2E2A25] shadow-sm hover:-translate-y-0.5 hover:border-[#5D7357] active:scale-95 active:bg-[#E8EDE5]/60 cursor-pointer'
-                  }`}
+                  onSwipeSubmit={handleSwipeSubmit}
+                  onShuffle={shuffleRack}
+                />
+              </div>
+
+              {/* Compact single-row controls beneath wheel so everything fits cleanly above the fold */}
+              <div className="order-4 grid grid-cols-4 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-2 sm:gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={shuffleRack}
+                  className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
                 >
-                  <span className="text-2xl font-bold leading-none">{tile.char}</span>
-                  <span className="text-[11px] font-mono text-[#6E655B] mt-1 tabular-nums leading-none">
-                    {tile.points}
+                  <Shuffle className="w-4 h-4 shrink-0" />
+                  <span>Kever</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={backspaceLastTile}
+                  disabled={trayTiles.length === 0}
+                  className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                >
+                  <Delete className="w-4 h-4 shrink-0" />
+                  <span>Vissza</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearTray}
+                  disabled={trayTiles.length === 0}
+                  className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                >
+                  <RotateCcw className="w-4 h-4 shrink-0" />
+                  <span>Töröl</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void submitWord()}
+                  disabled={trayTiles.length < 3 || checkingWord}
+                  className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-5 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-xl sm:rounded-lg hover:bg-[#465941] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                >
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span className="sm:hidden">{checkingWord ? '...' : 'OK'}</span>
+                  <span className="hidden sm:inline">
+                    {checkingWord ? 'Ellenőrzés...' : 'Beküldés'}
                   </span>
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Action Controls: thumb-zone stacked bar on mobile, inline row on desktop */}
-          <div className="order-4 sm:order-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2 sm:gap-3 pt-1 sm:pt-0">
-            <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={shuffleRack}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Available Scrambled Letter Rack: big 4x2 touch grid on mobile, row on desktop */}
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleRackDrop}
+                className="order-3 sm:order-4 pt-1 sm:pt-4 sm:border-t sm:border-[#EFEAE0] grid grid-cols-4 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
               >
-                <Shuffle className="w-4 h-4 shrink-0" />
-                <span>Kever</span>
-              </button>
+                {rackOrder.map((tile, idx) => {
+                  const isUsed = usedIds.has(tile.id);
+                  return (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      disabled={isUsed}
+                      draggable={!isUsed}
+                      onDragStart={() => {
+                        dragDataRef.current = { source: 'rack', index: idx, tileId: tile.id };
+                      }}
+                      onClick={() => pickRackTile(tile)}
+                      className={`h-[62px] sm:w-14 sm:h-16 md:w-16 md:h-[70px] rounded-xl border flex flex-col items-center justify-center transition-all select-none touch-manipulation ${
+                        isUsed
+                          ? 'bg-[#EFEAE0]/50 border-[#DDD4C6]/60 text-[#6E655B]/30 cursor-default scale-95'
+                          : 'bg-[#FCFBF8] border-[#DDD4C6] text-[#2E2A25] shadow-sm hover:-translate-y-0.5 hover:border-[#5D7357] active:scale-95 active:bg-[#E8EDE5]/60 cursor-pointer'
+                      }`}
+                    >
+                      <span className="text-2xl font-bold leading-none">{tile.char}</span>
+                      <span className="text-[11px] font-mono text-[#6E655B] mt-1 tabular-nums leading-none">
+                        {tile.points}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              <button
-                type="button"
-                onClick={backspaceLastTile}
-                disabled={trayTiles.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
-              >
-                <Delete className="w-4 h-4 shrink-0" />
-                <span>Vissza</span>
-              </button>
+              {/* Action Controls: thumb-zone stacked bar on mobile, inline row on desktop */}
+              <div className="order-4 sm:order-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2 sm:gap-3 pt-1 sm:pt-0">
+                <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3">
+                  <button
+                    type="button"
+                    onClick={shuffleRack}
+                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                  >
+                    <Shuffle className="w-4 h-4 shrink-0" />
+                    <span>Kever</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={clearTray}
-                disabled={trayTiles.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
-              >
-                <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>Töröl</span>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={backspaceLastTile}
+                    disabled={trayTiles.length === 0}
+                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                  >
+                    <Delete className="w-4 h-4 shrink-0" />
+                    <span>Vissza</span>
+                  </button>
 
-            <button
-              type="button"
-              onClick={() => void submitWord()}
-              disabled={trayTiles.length < 3 || checkingWord}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 min-h-[52px] sm:min-h-[46px] text-base sm:text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-xl sm:rounded-lg hover:bg-[#465941] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
-            >
-              <Check className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
-              {checkingWord ? 'Ellenőrzés...' : 'Beküldés'}
-            </button>
-          </div>
+                  <button
+                    type="button"
+                    onClick={clearTray}
+                    disabled={trayTiles.length === 0}
+                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                  >
+                    <RotateCcw className="w-4 h-4 shrink-0" />
+                    <span>Töröl</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void submitWord()}
+                  disabled={trayTiles.length < 3 || checkingWord}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 min-h-[52px] sm:min-h-[46px] text-base sm:text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-xl sm:rounded-lg hover:bg-[#465941] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                >
+                  <Check className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+                  {checkingWord ? 'Ellenőrzés...' : 'Beküldés'}
+                </button>
+              </div>
+            </>
+          )}
         </section>
 
         {/* Solved Words Ledger */}
