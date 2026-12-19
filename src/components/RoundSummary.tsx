@@ -156,23 +156,23 @@ export function RoundSummary({
   }, [solvedWords]);
 
   return (
-    <main className="max-w-5xl mx-auto px-6 py-10 space-y-8">
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-8 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-6 border-b border-[#EFEAE0] pb-6">
-          <div className="space-y-2">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5 sm:space-y-8">
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-8 space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 sm:gap-6 border-b border-[#EFEAE0] pb-5 sm:pb-6">
+          <div className="space-y-1.5 sm:space-y-2">
             <p className="text-xs font-medium text-[#6E655B]">
               A 60 másodperces kör véget ért · Alapkészlet: {puzzle.anchorWord}
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#2E2A25]">
+            <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#2E2A25]">
               {totalScore > 0 ? `${totalScore} pontot szereztél` : 'Próbáld újra a következő körben'}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button
               type="button"
               onClick={onPlayAgain}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 sm:py-2.5 min-h-[46px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCw className="w-4 h-4" />
               Új kör indítása
@@ -180,7 +180,7 @@ export function RoundSummary({
             <button
               type="button"
               onClick={onOpenLeaderboard}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trophy className="w-4 h-4 text-[#A6755D]" />
               Toplista
@@ -251,7 +251,7 @@ export function RoundSummary({
       </section>
 
       {/* Thematic Reward World (Genie 4) */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-8 space-y-5">
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-8 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-xs font-medium text-[#5D7357]">
@@ -302,7 +302,7 @@ export function RoundSummary({
       </section>
 
       {/* Full Word List: Found vs Missed */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 sm:p-8 space-y-6">
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-4 sm:p-8 space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="font-display text-xl font-semibold text-[#2E2A25]">

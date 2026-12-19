@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  applyActionCode,
   createUserWithEmailAndPassword,
   getAuth,
   sendEmailVerification,
@@ -9,6 +10,7 @@ import {
   signInWithPopup,
   signOut,
   updateProfile,
+  type ActionCodeSettings,
   type User,
 } from 'firebase/auth';
 import {
@@ -142,10 +144,55 @@ export function formatFirebaseAuthError(err: unknown): string {
     case 'auth/popup-closed-by-user':
       return 'A Google-bejelentkezési ablak bezáródott a folyamat befejezése előtt.';
     case 'auth/operation-not-allowed':
-      return 'Az e-mailes regisztráció még nincs bekapcsolva a Firebase Console-ban (Authentication → Sign-in method).';
+      return 'Az e-mailes regisztráció jelenleg nem érhető el. Kérjük, használd a Google-bejelentkezést vagy próbáld újra később.';
+    case 'auth/expired-action-code':
+      return 'A megerősítő link lejárt. Kérj új megerősítő levelet a bejelentkezési ablakban.';
+    case 'auth/invalid-action-code':
+      return 'A megerősítő link érvénytelen vagy már fel lett használva.';
     default:
       return err instanceof Error ? err.message : 'Ismeretlen hitelesítési hiba történt.';
   }
+}
+
+function getActionCodeSettings(queryParam: string): ActionCodeSettings | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set(queryParam, '1');
+    return {
+      url: url.toString(),
+      handleCodeInApp: false,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+async function sendVerificationEmailWithFallback(user: User): Promise<void> {
+  const settings = getActionCodeSettings('verified');
+  if (!settings) {
+    await sendEmailVerification(user);
+    return;
+  }
+  try {
+    await sendEmailVerification(user, settings);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+      await sendEmailVerification(user);
+      return;
+    }
+    throw err;
+  }
+}
+
+export async function verifyEmailWithCode(oobCode: string): Promise<void> {
+  await applyActionCode(auth, oobCode);
 }
 
 export async function signInWithGoogle(): Promise<User> {
@@ -162,7 +209,7 @@ export async function registerWithEmail(
   const cleanName = sanitizeDisplayName(displayName || cleanEmail.split('@')[0]);
   const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
   await updateProfile(cred.user, { displayName: cleanName });
-  await sendEmailVerification(cred.user);
+  await sendVerificationEmailWithFallback(cred.user);
   return cred.user;
 }
 
@@ -172,11 +219,29 @@ export async function signInWithEmail(email: string, password: string): Promise<
 }
 
 export async function resendVerificationEmail(user: User): Promise<void> {
-  await sendEmailVerification(user);
+  await sendVerificationEmailWithFallback(user);
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email.trim());
+  const cleanEmail = email.trim();
+  const settings = getActionCodeSettings('passwordReset');
+  if (!settings) {
+    await sendPasswordResetEmail(auth, cleanEmail);
+    return;
+  }
+  try {
+    await sendPasswordResetEmail(auth, cleanEmail, settings);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function refreshCurrentUser(): Promise<User | null> {

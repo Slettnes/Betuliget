@@ -52,10 +52,10 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
   }, [entries, sortBy]);
 
   return (
-    <main className="max-w-5xl mx-auto px-6 py-10 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-6">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-3xl font-semibold text-[#2E2A25]">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
             Betűliget Toplista
           </h1>
           <p className="text-sm text-[#6E655B]">
@@ -63,8 +63,8 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 bg-[#EFEAE0] rounded-lg border border-[#DDD4C6]">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#EFEAE0] rounded-lg border border-[#DDD4C6] flex-1 sm:flex-none overflow-x-auto">
             <button
               type="button"
               onClick={() => setSortBy('score')}
@@ -104,7 +104,7 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
             type="button"
             onClick={loadData}
             aria-label="Toplista frissítése"
-            className="p-2 text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg transition-colors cursor-pointer"
+            className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>

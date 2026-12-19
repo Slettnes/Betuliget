@@ -13,9 +13,12 @@ import { generateRoundPuzzle } from './data/hungarianLexicon';
 import {
   auth,
   ensureUserProfile,
+  formatFirebaseAuthError,
   getLocalDayString,
   recordRoundResult,
+  refreshCurrentUser,
   signOutUser,
+  verifyEmailWithCode,
 } from './firebase';
 import type {
   GameScreen,
@@ -91,6 +94,7 @@ function BetuligetApp() {
   const [activeWorldPrompt, setActiveWorldPrompt] = useState<WorldPromptData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authNotice, setAuthNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const recentAnchorsRef = useRef<string[]>([]);
 
@@ -111,6 +115,104 @@ function BetuligetApp() {
     });
     return unsub;
   }, []);
+
+  // Handle verification links directly or return from hosted verification page
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const oobCode = params.get('oobCode');
+    const verifiedFlag = params.get('verified');
+
+    if (mode === 'verifyEmail' && oobCode) {
+      let cancelled = false;
+      void (async () => {
+        try {
+          await verifyEmailWithCode(oobCode);
+          const refreshed = await refreshCurrentUser();
+          if (refreshed && refreshed.emailVerified) {
+            setUser(refreshed);
+            const loaded = await ensureUserProfile(refreshed);
+            if (!cancelled) setProfile(loaded);
+          }
+          if (!cancelled) {
+            setAuthNotice({
+              kind: 'ok',
+              text: 'Köszönjük! Az e-mail-címed megerősítése sikeres volt — mostantól a toplista és a napi sorozat is mentődik.',
+            });
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setAuthNotice({
+              kind: 'err',
+              text: formatFirebaseAuthError(err),
+            });
+          }
+        } finally {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (verifiedFlag === '1') {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+      void (async () => {
+        try {
+          const refreshed = await refreshCurrentUser();
+          if (refreshed && refreshed.emailVerified) {
+            setUser(refreshed);
+            const loaded = await ensureUserProfile(refreshed);
+            setProfile(loaded);
+            setAuthNotice({
+              kind: 'ok',
+              text: 'Az e-mail-címed sikeresen megerősítésre került! Jó játékot a Betűligetben.',
+            });
+          }
+        } catch {
+          // ignore if signed out
+        }
+      })();
+    }
+  }, []);
+
+  // Automatically re-check verification status when returning from the email client
+  useEffect(() => {
+    if (!user || user.emailVerified) return;
+
+    let checking = false;
+    const recheck = async () => {
+      if (checking || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        const refreshed = await refreshCurrentUser();
+        if (refreshed && refreshed.emailVerified) {
+          setUser(refreshed);
+          const loaded = await ensureUserProfile(refreshed);
+          setProfile(loaded);
+          setAuthModalOpen(false);
+          setAuthNotice({
+            kind: 'ok',
+            text: 'Az e-mail-címed sikeresen megerősítve! Mostantól az eredményeid a toplistára is mentődnek.',
+          });
+        }
+      } catch {
+        // silent retry on next focus
+      } finally {
+        checking = false;
+      }
+    };
+
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [user]);
 
   const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);
@@ -218,17 +320,38 @@ function BetuligetApp() {
         onSignOut={handleSignOut}
       />
 
+      {authNotice && (
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-3 sm:pt-4">
+          <div
+            className={`text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4 border ${
+              authNotice.kind === 'ok'
+                ? 'bg-[#E8EDE5] border-[#5D7357]/35 text-[#2E2A25]'
+                : 'bg-[#F3E9E2] border-[#A6755D]/40 text-[#2E2A25]'
+            }`}
+          >
+            <span>{authNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setAuthNotice(null)}
+              className="text-xs font-medium text-[#6E655B] hover:text-[#2E2A25] cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              Bezárás
+            </button>
+          </div>
+        </div>
+      )}
+
       {user && !user.emailVerified && (
-        <div className="max-w-6xl mx-auto w-full px-6 pt-4">
-          <div className="bg-[#F3E9E2] border border-[#A6755D]/40 text-[#2E2A25] text-xs px-4 py-2.5 rounded-lg flex flex-wrap items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-3 sm:pt-4">
+          <div className="bg-[#F3E9E2] border border-[#A6755D]/40 text-[#2E2A25] text-xs px-4 py-2.5 rounded-lg flex flex-wrap items-center justify-between gap-3">
             <span>
-              Az e-mail-címed (<strong>{user.email}</strong>) még megerősítésre vár — a kiküldött
-              linkre kattintás után tudod menteni az eredményeidet a toplistára.
+              Az e-mail-címed (<strong>{user.email}</strong>) még megerősítésre vár — a levélben
+              lévő linkre kattintás után automatikusan aktiválódik a fiókod.
             </span>
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="underline font-medium text-[#8E614B] hover:text-[#2E2A25] cursor-pointer shrink-0"
+              className="underline font-medium text-[#8E614B] hover:text-[#2E2A25] cursor-pointer shrink-0 whitespace-nowrap"
             >
               Megerősítés ellenőrzése / újraküldés
             </button>
@@ -304,8 +427,8 @@ function BetuligetApp() {
         onVerifiedSuccess={handleVerifiedAuthSuccess}
       />
 
-      <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-5 px-6 text-xs text-[#6E655B]">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-4 px-4 sm:px-6 text-xs text-[#6E655B]">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <span>Betűliget · Magyar szókirakó játék</span>
           <span>60 másodperces körök · Nehézségi pontozás · Napi sorozat</span>
         </div>

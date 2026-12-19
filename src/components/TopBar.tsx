@@ -19,24 +19,75 @@ export function TopBar({
   onSignOut,
 }: TopBarProps) {
   const isPlayContext =
-    screen === 'TITLE_MENU' || screen === 'PLAYING' || screen === 'ROUND_SUMMARY' || screen === 'REWARD_WORLD';
+    screen === 'TITLE_MENU' ||
+    screen === 'PLAYING' ||
+    screen === 'ROUND_SUMMARY' ||
+    screen === 'REWARD_WORLD';
 
   return (
-    <header className="w-full border-b border-[#DDD4C6] bg-[#F7F4EE]/95 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
+    <header className="w-full border-b border-[#DDD4C6] bg-[#F7F4EE]/95 backdrop-blur-sm sticky top-0 z-30">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-4 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-4 gap-y-2 md:gap-8">
         <button
           type="button"
           onClick={() => onNavigate('TITLE_MENU')}
-          className="font-display text-xl font-semibold tracking-tight text-[#2E2A25] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5D7357] rounded"
+          className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#2E2A25] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#5D7357] rounded flex items-center gap-2 min-h-[40px]"
         >
-          Betűliget
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 64 64"
+            className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-md"
+            aria-hidden="true"
+          >
+            <rect width="64" height="64" rx="16" fill="#5D7357" />
+            <path
+              d="M21 18h12.5c5.8 0 9.5 2.9 9.5 7.4 0 3.3-2 5.7-5.1 6.6 3.9.8 6.4 3.5 6.4 7.3 0 5.1-4.1 8.7-10.3 8.7H21V18zm6.4 12.1h5.1c2.5 0 4.1-1.3 4.1-3.5 0-2.1-1.6-3.3-4.1-3.3h-5.1v6.8zm0 12.6h5.8c2.9 0 4.6-1.4 4.6-3.9 0-2.4-1.8-3.8-4.7-3.8h-5.7v7.7z"
+              fill="#FCFBF8"
+            />
+            <path d="M47 13c-4.4 0-8 2.6-8.6 6.8 4.4.4 8.2-2.2 8.6-6.8z" fill="#E8EDE5" />
+          </svg>
+          <span>Betűliget</span>
         </button>
 
-        <nav className="flex items-center gap-6 text-sm font-medium text-[#6E655B]">
+        <div className="flex items-center gap-2 shrink-0 md:order-3">
+          {authLoading ? (
+            <span className="text-xs text-[#6E655B] whitespace-nowrap shrink-0">Betöltés...</span>
+          ) : user ? (
+            <>
+              {!user.emailVerified && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('login')}
+                  className="hidden sm:inline-flex px-3 py-2 text-xs font-medium text-[#A6755D] bg-[#F3E9E2] border border-[#A6755D]/40 rounded-lg hover:bg-[#EBDDD3] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] items-center"
+                >
+                  E-mail megerősítése
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={`Bejelentkezve: ${user.displayName || user.email || 'Játékos'}`}
+                className="px-3 sm:px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[160px] sm:max-w-[190px] truncate min-h-[38px]"
+              >
+                {user.displayName || user.email?.split('@')[0] || 'Játékos'} · Kilépés
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('login')}
+              className="px-3.5 sm:px-4 py-2 text-xs font-medium text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
+            >
+              <span className="sm:hidden">Belépés</span>
+              <span className="hidden sm:inline">Belépés / Regisztráció</span>
+            </button>
+          )}
+        </div>
+
+        <nav className="w-full md:w-auto md:order-2 flex items-center justify-between md:justify-center gap-2 sm:gap-6 border-t border-[#EFEAE0] md:border-t-0 pt-2 md:pt-0 text-sm font-medium text-[#6E655B]">
           <button
             type="button"
             onClick={() => onNavigate('TITLE_MENU')}
-            className={`py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 ${
+            className={`flex-1 md:flex-none py-1.5 md:py-1 text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 min-h-[36px] ${
               isPlayContext
                 ? 'text-[#2E2A25] border-[#5D7357]'
                 : 'border-transparent hover:text-[#2E2A25]'
@@ -47,7 +98,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigate('LEADERBOARD')}
-            className={`py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 ${
+            className={`flex-1 md:flex-none py-1.5 md:py-1 text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 min-h-[36px] ${
               screen === 'LEADERBOARD'
                 ? 'text-[#2E2A25] border-[#5D7357]'
                 : 'border-transparent hover:text-[#2E2A25]'
@@ -58,7 +109,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigate('RULES')}
-            className={`py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 ${
+            className={`flex-1 md:flex-none py-1.5 md:py-1 text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 min-h-[36px] ${
               screen === 'RULES'
                 ? 'text-[#2E2A25] border-[#5D7357]'
                 : 'border-transparent hover:text-[#2E2A25]'
@@ -67,42 +118,6 @@ export function TopBar({
             Szabályok
           </button>
         </nav>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          {authLoading ? (
-            <span className="text-xs text-[#6E655B] whitespace-nowrap shrink-0">
-              Betöltés...
-            </span>
-          ) : user ? (
-            <>
-              {!user.emailVerified && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('login')}
-                  className="px-3 py-2 text-xs font-medium text-[#A6755D] bg-[#F3E9E2] border border-[#A6755D]/40 rounded-lg hover:bg-[#EBDDD3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  E-mail megerősítése
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onSignOut}
-                title={`Bejelentkezve: ${user.displayName || user.email || 'Játékos'}`}
-                className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[190px] truncate"
-              >
-                {user.displayName || user.email?.split('@')[0] || 'Játékos'} · Kilépés
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onOpenAuth('login')}
-              className="px-4 py-2 text-xs font-medium text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Belépés / Regisztráció
-            </button>
-          )}
-        </div>
       </div>
     </header>
   );

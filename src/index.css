@@ -23,6 +23,18 @@
     font-family: var(--font-sans);
     background-color: var(--color-cream);
     color: var(--color-bark);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
   }
 }
 

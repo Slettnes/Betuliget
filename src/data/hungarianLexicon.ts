@@ -156,6 +156,44 @@ export const ANCHOR_WORDS_8: string[] = [
   'méhészet',
   'galambok',
   'szőnyege',
+  'aranyhal',
+  'alkonyat',
+  'bársonya',
+  'csörgőfa',
+  'erdőlakó',
+  'fűszeres',
+  'fűzfafák',
+  'gombázók',
+  'hárfások',
+  'iránytűk',
+  'jázminok',
+  'jégvirág',
+  'kalendár',
+  'kápolnák',
+  'kálvária',
+  'ködmönök',
+  'kőfaragó',
+  'labirint',
+  'lápvidék',
+  'mágneses',
+  'mandolin',
+  'melódika',
+  'óraműves',
+  'pagonyok',
+  'parabola',
+  'porcelán',
+  'sámándob',
+  'szalonka',
+  'szfinxek',
+  'tábortűz',
+  'tájképző',
+  'üvegfúvó',
+  'vadkacsa',
+  'vándorló',
+  'varázsló',
+  'zafírkék',
+  'zongorás',
+  'zöldhátú',
 ];
 
 // Kötőszavak, névmások, határozószavak, igekötők (ragozás nélkül)
@@ -370,6 +408,22 @@ zab zabál zaj zajok zajos zakó zaklat zálog zár zárak zárt zápor zápores
 zátonyok zsák zsákok zseb zsebek zsemlék zsemle zsendül zsibong zsineg zsiráf
 zsold zsong zsongó zúg zúgó zuhan zuhany zúz zúzmara zúzmarás zuzmó zümzög zöld
 zöldek zöldell zöldség zömök zöngés zörög zúza
+alkonyat ámbra ametiszt árnyló asztrál bábszín bajusz balzsam bársony bazalt
+bíborkék bóbiskol borostyán búvóhely bűbáj cégér citera csattan csillám csipet csobog
+csörgő csutka délibáb dicsfény donga döngöl dübög éléskamra eperfa erdőlakó fácán
+fáklyás faragás fűszeres gátőrség gerle gólyahír gömbhal gyantás gyöngyház hajladoz
+hajnalka hamvas hárfa hárfás hetyke hímzés honvágy hóvirág hőforrás idill ikrázó
+illatos iránytű írisz jázmin jégvirág kaláka kalandor kalendár kámfor kánon kápolna
+káposzta karaván kastély kavarog kender kelepce kereng kincstár kolomp korall korona
+körtefa ködmön köszméte kőfaragó kőrisfa kútgém labirint lajtorja lámpás lápvidék
+lencse liliomos lobogó lúdtoll mágneses májvirág málna mandolin manna márványos
+mécsvilág melódika merengés mezsgye mogyorós mozaik műkincs napóra nefelejcs nyoszolya
+opál opálkő orgona ormótlan pagony palást pálinka parlag patvar pejlovak pezsget
+pityóka porcelán ragadozó rajongó recsegő rémálom révész révület rokokó rókabőr
+rőt sajtol sámándob sápkór sárkány szalonka szatír szellős szelence szikrázó
+szilánk szirt szomj tábortűz tájképző talizmán táncrend tárnics tarló tárogató
+teknőc tekergő tücsök tünemény tündérke üstökös üvegfúvó vadalma vadkacsa vándorló
+varázsló verőfény zafír zafírkék zöldhátú zongorás zsinór
 `;
 
 const INVARIANT_SET: Set<string> = new Set(

@@ -36,11 +36,11 @@ export function TitleView({
   const totalGames = user && profile ? profile.totalGames : 0;
 
   return (
-    <main className="max-w-6xl mx-auto px-6 py-10 space-y-10">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-6 flex flex-col justify-between bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-8 space-y-6">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-10 space-y-6 sm:space-y-10">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-stretch">
+        <div className="lg:col-span-6 flex flex-col justify-between bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-8 space-y-5 sm:space-y-6">
+          <div className="space-y-3 sm:space-y-4">
+            <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-medium tracking-wide text-[#6E655B]">
                 60 másodperces magyar szókirakó
               </p>
@@ -48,18 +48,18 @@ export function TitleView({
                 type="button"
                 onClick={onToggleMute}
                 aria-label={muted ? 'Hangok bekapcsolása' : 'Hangok némítása'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
               >
                 {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                {muted ? 'Némítva' : 'Hang bekapcsolva'}
+                <span className="hidden sm:inline">{muted ? 'Némítva' : 'Hang bekapcsolva'}</span>
               </button>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#2E2A25] leading-tight text-balance">
+            <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight text-[#2E2A25] leading-tight text-balance">
               Rakj ki magyar szavakat a liget csendjében.
             </h1>
 
-            <p className="text-base leading-relaxed text-[#6E655B] max-w-[60ch]">
+            <p className="text-sm sm:text-base leading-relaxed text-[#6E655B] max-w-[60ch]">
               Minden körben nyolc véletlenszerűen kevert betűből 60 másodperc alatt kereshetsz
               értelmes, 3–8 betűs magyar szavakat. A hosszabb és ritkább betűket tartalmazó szavak
               több pontot érnek, a kör végén pedig a szavaid témájából saját jutalompálya nyílik.
@@ -88,11 +88,11 @@ export function TitleView({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4">
               <button
                 type="button"
                 onClick={onStartGame}
-                className="inline-flex items-center gap-2.5 px-6 py-3 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 sm:py-3 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[48px]"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Játék indítása (60 mp)
@@ -101,7 +101,7 @@ export function TitleView({
               <button
                 type="button"
                 onClick={onOpenLeaderboard}
-                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[48px]"
               >
                 <Trophy className="w-4 h-4 text-[#A6755D]" />
                 Toplista megtekintése
@@ -125,7 +125,7 @@ export function TitleView({
           </div>
         </div>
 
-        <div className="lg:col-span-6 relative rounded-xl overflow-hidden border border-[#DDD4C6] bg-[#EFEAE0] min-h-[300px]">
+        <div className="lg:col-span-6 relative rounded-xl overflow-hidden border border-[#DDD4C6] bg-[#EFEAE0] min-h-[200px] sm:min-h-[300px]">
           {!heroError ? (
             <img
               src={heroMeadowImg}
@@ -139,22 +139,22 @@ export function TitleView({
               <p className="font-display text-2xl text-[#5D7357]">Betűliget</p>
             </div>
           )}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E2A25]/80 via-[#2E2A25]/35 to-transparent p-6">
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E2A25]/80 via-[#2E2A25]/35 to-transparent p-4 sm:p-6">
             <p className="text-xs text-[#F7F4EE]/90 font-medium">
-              Egérrel húzható betűlapkák · Közvetlen magyar gépelés · Valós idejű jutalomvilág
+              Érintéssel és billentyűzettel · Közvetlen magyar gépelés · Jutalompálya
             </p>
           </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <article className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-2.5">
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+        <article className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-6 space-y-2">
           <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
-            Egér és billentyűzet kézben
+            Telefonon és gépen is kényelmes
           </h2>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Kattints a lapkákra, húzd őket sorrendbe a tálcán, vagy egyszerűen gépeld be a szót
-            magyar ékezetekkel — az Enter azonnal beküldi.
+            Telefonon nagy, könnyen érinthető betűlapkákkal és egykezes gombokkal, számítógépen
+            pedig egérrel vagy közvetlen magyar gépeléssel játszhatsz.
           </p>
         </article>
 

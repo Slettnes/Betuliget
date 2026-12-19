@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, RotateCcw, Shuffle, Volume2, VolumeX } from 'lucide-react';
+import { Check, Delete, RotateCcw, Shuffle, Volume2, VolumeX } from 'lucide-react';
 import { addHungarianWord, isValidHungarianWord, scoreWord } from '../data/hungarianLexicon';
 import type { LetterTile, RoundPuzzle, SolvedWord } from '../types/game';
 import { soundEngine } from '../utils/sound';
@@ -133,6 +133,16 @@ export function GameBoard({
     if (finishedRef.current) return;
     soundEngine.playTileRemove();
     setTrayTiles((prev) => prev.filter((_, i) => i !== index));
+    setFeedback(null);
+  }, []);
+
+  const backspaceLastTile = useCallback(() => {
+    if (finishedRef.current) return;
+    setTrayTiles((prev) => {
+      if (prev.length === 0) return prev;
+      soundEngine.playTileRemove();
+      return prev.slice(0, -1);
+    });
     setFeedback(null);
   }, []);
 
@@ -365,15 +375,15 @@ export function GameBoard({
     );
 
   return (
-    <main className="max-w-6xl mx-auto px-6 py-8 space-y-6">
-      {/* Unobtrusive Top HUD */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl px-6 py-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-6 tabular-nums">
+    <main className="max-w-6xl mx-auto px-3 py-3 sm:px-6 sm:py-8 space-y-3 sm:space-y-6">
+      {/* Compact Top HUD */}
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl px-4 py-3 sm:px-6 sm:py-4 space-y-2.5 sm:space-y-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-3.5 sm:gap-6 tabular-nums min-w-0">
             <div>
-              <span className="block text-xs text-[#6E655B]">Hátralévő idő</span>
+              <span className="block text-[11px] sm:text-xs text-[#6E655B]">Idő</span>
               <span
-                className={`font-mono text-2xl font-semibold ${
+                className={`font-mono text-lg sm:text-2xl font-semibold whitespace-nowrap ${
                   timeLeft <= 10 ? 'text-[#A6755D]' : 'text-[#2E2A25]'
                 }`}
               >
@@ -381,28 +391,29 @@ export function GameBoard({
               </span>
             </div>
 
-            <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+            <div className="h-7 sm:h-8 w-px bg-[#EFEAE0] shrink-0" aria-hidden="true" />
 
             <div>
-              <span className="block text-xs text-[#6E655B]">Összpontszám</span>
-              <span className="font-mono text-2xl font-semibold text-[#5D7357]">
-                {totalScore} pt
+              <span className="block text-[11px] sm:text-xs text-[#6E655B]">Pont</span>
+              <span className="font-mono text-lg sm:text-2xl font-semibold text-[#5D7357] whitespace-nowrap">
+                {totalScore}
+                <span className="hidden sm:inline"> pt</span>
               </span>
             </div>
 
-            <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+            <div className="h-7 sm:h-8 w-px bg-[#EFEAE0] shrink-0" aria-hidden="true" />
 
             <div>
-              <span className="block text-xs text-[#6E655B]">Megtalált szavak</span>
-              <span className="font-mono text-2xl font-semibold text-[#2E2A25]">
-                {solvedWords.length} / {allRoundWords.length}
+              <span className="block text-[11px] sm:text-xs text-[#6E655B]">Szavak</span>
+              <span className="font-mono text-lg sm:text-2xl font-semibold text-[#2E2A25] whitespace-nowrap">
+                {solvedWords.length}/{allRoundWords.length}
               </span>
             </div>
 
             {comboCount >= 2 && (
               <>
-                <div className="h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
-                <div>
+                <div className="hidden sm:block h-8 w-px bg-[#EFEAE0]" aria-hidden="true" />
+                <div className="hidden sm:block">
                   <span className="block text-xs text-[#6E655B]">Sorozat-szorzó</span>
                   <span className="font-mono text-lg font-semibold text-[#A6755D]">
                     ×{Math.min(1.5, 1 + (comboCount - 1) * 0.1).toFixed(1)}
@@ -412,58 +423,68 @@ export function GameBoard({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Hangok bekapcsolása' : 'Hangok némítása'}
-              className="p-2.5 text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors cursor-pointer"
+              className="p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center text-[#6E655B] hover:text-[#2E2A25] bg-[#EFEAE0] rounded-lg transition-colors cursor-pointer"
             >
               {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
             <button
               type="button"
               onClick={finishNow}
-              className="px-4 py-2 text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 sm:px-4 py-2 min-h-[40px] text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Kör befejezése
+              <span className="sm:hidden">Vége</span>
+              <span className="hidden sm:inline">Kör befejezése</span>
             </button>
           </div>
         </div>
 
         {/* Word count breakdown by letter length */}
-        <div className="border-t border-[#EFEAE0] pt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+        <div className="border-t border-[#EFEAE0] pt-2 sm:pt-3 flex flex-wrap items-center gap-x-3.5 sm:gap-x-5 gap-y-1 text-[11px] sm:text-xs">
           <span className="text-[#6E655B] font-medium whitespace-nowrap">
-            Kirakható szavak ({allRoundWords.length} db):
+            Kirakható ({allRoundWords.length}):
           </span>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-1 tabular-nums">
             {lengthBreakdown.map((item) => {
               const complete = item.found >= item.total;
               return (
                 <span
                   key={item.length}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap ${
                     complete ? 'text-[#465941] font-semibold' : 'text-[#2E2A25]'
                   }`}
                 >
-                  <span className="text-[#6E655B] font-normal">{item.length} betűs:</span>
+                  <span className="text-[#6E655B] font-normal">
+                    {item.length}
+                    <span className="hidden sm:inline"> betűs</span>
+                    <span className="sm:hidden">b</span>:
+                  </span>
                   <span className="font-mono font-semibold">
                     {item.found}/{item.total}
                   </span>
                   {complete && (
-                    <Check className="w-3.5 h-3.5 text-[#5D7357]" aria-label="Mind megtalálva" />
+                    <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#5D7357]" aria-label="Mind megtalálva" />
                   )}
                 </span>
               );
             })}
+            {comboCount >= 2 && (
+              <span className="sm:hidden font-mono font-semibold text-[#A6755D]">
+                ×{Math.min(1.5, 1 + (comboCount - 1) * 0.1).toFixed(1)}
+              </span>
+            )}
           </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Main Play Area */}
-        <section className="lg:col-span-8 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 sm:p-8 space-y-8">
-          <div className="flex items-center justify-between gap-4">
+        <section className="lg:col-span-8 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-4 sm:p-8 flex flex-col gap-3.5 sm:gap-6">
+          <div className="hidden sm:flex items-center justify-between gap-4">
             <div className="space-y-1">
               <h1 className="font-display text-2xl font-semibold text-[#2E2A25]">
                 Betűtálca és szóalkotás
@@ -481,15 +502,18 @@ export function GameBoard({
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleTrayContainerDrop}
-            className={`min-h-[104px] rounded-xl border-2 border-dashed p-4 flex flex-wrap items-center justify-center gap-2.5 transition-colors ${
+            className={`order-1 min-h-[68px] sm:min-h-[104px] rounded-xl border-2 border-dashed p-2 sm:p-4 flex flex-wrap sm:flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 transition-colors ${
               currentPreviewReady
                 ? 'border-[#5D7357] bg-[#E8EDE5]/55'
                 : 'border-[#DDD4C6] bg-[#F7F4EE]'
             } ${shakeTray ? 'animate-gentle-shake' : ''}`}
           >
             {trayTiles.length === 0 ? (
-              <p className="text-sm text-[#6E655B] select-none">
-                Válassz betűket alulról vagy kezdj el gépelni...
+              <p className="text-xs sm:text-sm text-[#6E655B] select-none text-center px-2">
+                <span className="sm:hidden">Érintsd meg a lenti betűket...</span>
+                <span className="hidden sm:inline">
+                  Válassz betűket alulról vagy kezdj el gépelni...
+                </span>
               </p>
             ) : (
               trayTiles.map((tile, idx) => (
@@ -507,12 +531,12 @@ export function GameBoard({
                   }}
                   onClick={() => removeTrayTileAt(idx)}
                   title="Kattints a visszavételhez, vagy húzd másik helyre"
-                  className="animate-tile-pop relative w-14 h-16 sm:w-16 sm:h-[70px] bg-[#FCFBF8] border border-[#5D7357]/60 rounded-xl shadow-sm hover:-translate-y-0.5 active:translate-y-0 transition-transform flex flex-col items-center justify-center cursor-grab active:cursor-grabbing select-none"
+                  className="animate-tile-pop relative w-[36px] h-[48px] sm:w-14 sm:h-16 md:w-16 md:h-[70px] bg-[#FCFBF8] border border-[#5D7357]/60 rounded-lg sm:rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-transform flex flex-col items-center justify-center cursor-pointer sm:cursor-grab sm:active:cursor-grabbing select-none touch-manipulation"
                 >
-                  <span className="text-2xl font-bold text-[#2E2A25] leading-none">
+                  <span className="text-lg sm:text-2xl font-bold text-[#2E2A25] leading-none">
                     {tile.char}
                   </span>
-                  <span className="text-[11px] font-mono text-[#6E655B] mt-1 tabular-nums">
+                  <span className="text-[10px] sm:text-[11px] font-mono text-[#6E655B] mt-0.5 sm:mt-1 tabular-nums leading-none">
                     {tile.points}
                   </span>
                 </button>
@@ -521,7 +545,7 @@ export function GameBoard({
           </div>
 
           {/* Feedback line (non-hue-only text + clear state) */}
-          <div className="min-h-[24px] flex items-center justify-center text-sm">
+          <div className="order-2 min-h-[20px] sm:min-h-[24px] flex items-center justify-center text-center text-xs sm:text-sm">
             {feedback ? (
               <p
                 className={`font-medium ${
@@ -536,52 +560,23 @@ export function GameBoard({
               </p>
             ) : currentPreviewReady ? (
               <p className="text-[#5D7357] font-medium">
-                Érvényes szó — nyomd meg az Entert vagy a Beküldés gombot!
+                Érvényes szó — nyomd meg a Beküldést!
               </p>
             ) : (
               <p className="text-xs text-[#6E655B]">
-                Enter: beküldés · Backspace: visszatörlés · Szóköz: keverés · Esc: törlés
+                <span className="sm:hidden">3–8 betű · {trayTiles.length} kijelölve</span>
+                <span className="hidden sm:inline">
+                  Enter: beküldés · Backspace: visszatörlés · Szóköz: keverés · Esc: törlés
+                </span>
               </p>
             )}
           </div>
 
-          {/* Action Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={shuffleRack}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Shuffle className="w-4 h-4" />
-              Keverés
-            </button>
-
-            <button
-              type="button"
-              onClick={clearTray}
-              disabled={trayTiles.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Törlés
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void submitWord()}
-              disabled={trayTiles.length < 3 || checkingWord}
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              {checkingWord ? 'Ellenőrzés...' : 'Beküldés'}
-            </button>
-          </div>
-
-          {/* Available Scrambled Letter Rack */}
+          {/* Available Scrambled Letter Rack: big 4x2 touch grid on mobile, row on desktop */}
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleRackDrop}
-            className="pt-4 border-t border-[#EFEAE0] flex flex-wrap items-center justify-center gap-3"
+            className="order-3 sm:order-4 pt-1 sm:pt-4 sm:border-t sm:border-[#EFEAE0] grid grid-cols-4 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
           >
             {rackOrder.map((tile, idx) => {
               const isUsed = usedIds.has(tile.id);
@@ -595,26 +590,70 @@ export function GameBoard({
                     dragDataRef.current = { source: 'rack', index: idx, tileId: tile.id };
                   }}
                   onClick={() => pickRackTile(tile)}
-                  className={`w-14 h-16 sm:w-16 sm:h-[70px] rounded-xl border flex flex-col items-center justify-center transition-all select-none ${
+                  className={`h-[62px] sm:w-14 sm:h-16 md:w-16 md:h-[70px] rounded-xl border flex flex-col items-center justify-center transition-all select-none touch-manipulation ${
                     isUsed
                       ? 'bg-[#EFEAE0]/50 border-[#DDD4C6]/60 text-[#6E655B]/30 cursor-default scale-95'
-                      : 'bg-[#FCFBF8] border-[#DDD4C6] text-[#2E2A25] shadow-sm hover:-translate-y-0.5 hover:border-[#5D7357] cursor-pointer'
+                      : 'bg-[#FCFBF8] border-[#DDD4C6] text-[#2E2A25] shadow-sm hover:-translate-y-0.5 hover:border-[#5D7357] active:scale-95 active:bg-[#E8EDE5]/60 cursor-pointer'
                   }`}
                 >
                   <span className="text-2xl font-bold leading-none">{tile.char}</span>
-                  <span className="text-[11px] font-mono text-[#6E655B] mt-1 tabular-nums">
+                  <span className="text-[11px] font-mono text-[#6E655B] mt-1 tabular-nums leading-none">
                     {tile.points}
                   </span>
                 </button>
               );
             })}
           </div>
+
+          {/* Action Controls: thumb-zone stacked bar on mobile, inline row on desktop */}
+          <div className="order-4 sm:order-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2 sm:gap-3 pt-1 sm:pt-0">
+            <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={shuffleRack}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+              >
+                <Shuffle className="w-4 h-4 shrink-0" />
+                <span>Kever</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={backspaceLastTile}
+                disabled={trayTiles.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+              >
+                <Delete className="w-4 h-4 shrink-0" />
+                <span>Vissza</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={clearTray}
+                disabled={trayTiles.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-xl sm:rounded-lg hover:bg-[#E7E0D3] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span>Töröl</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void submitWord()}
+              disabled={trayTiles.length < 3 || checkingWord}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 min-h-[52px] sm:min-h-[46px] text-base sm:text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-xl sm:rounded-lg hover:bg-[#465941] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+            >
+              <Check className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+              {checkingWord ? 'Ellenőrzés...' : 'Beküldés'}
+            </button>
+          </div>
         </section>
 
         {/* Solved Words Ledger */}
-        <aside className="lg:col-span-4 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-3">
-            <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
+        <aside className="lg:col-span-4 bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-4 sm:p-6 space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-2.5 sm:pb-3">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-[#2E2A25]">
               Kirakott szavak
             </h2>
             <span className="text-xs font-mono text-[#6E655B] tabular-nums">
@@ -623,16 +662,16 @@ export function GameBoard({
           </div>
 
           {solvedWords.length === 0 ? (
-            <p className="text-sm text-[#6E655B] py-6 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#6E655B] py-3 sm:py-6 leading-relaxed">
               Még nincs beküldött szó ebben a körben. A hosszabb és ékezetes szavak extra
               nehézségi pontot érnek.
             </p>
           ) : (
-            <ul className="divide-y divide-[#EFEAE0] max-h-[380px] overflow-y-auto pr-1">
+            <ul className="divide-y divide-[#EFEAE0] max-h-[260px] sm:max-h-[380px] overflow-y-auto pr-1">
               {solvedWords.map((item) => (
                 <li
                   key={item.word}
-                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                  className="py-2 sm:py-2.5 flex items-center justify-between gap-3 text-sm"
                 >
                   <div className="min-w-0">
                     <span className="font-semibold text-[#2E2A25] tracking-wide">

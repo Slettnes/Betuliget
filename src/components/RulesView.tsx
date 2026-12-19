@@ -4,10 +4,10 @@ interface RulesViewProps {
 
 export function RulesView({ onStartGame }: RulesViewProps) {
   return (
-    <main className="max-w-4xl mx-auto px-6 py-10 space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-6">
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
         <div className="space-y-2">
-          <h1 className="font-display text-3xl font-semibold text-[#2E2A25]">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
             Játékszabályok és pontszámítás
           </h1>
           <p className="text-sm text-[#6E655B]">
@@ -18,7 +18,7 @@ export function RulesView({ onStartGame }: RulesViewProps) {
         <button
           type="button"
           onClick={onStartGame}
-          className="px-5 py-2.5 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="w-full sm:w-auto px-5 py-3 sm:py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Kör indítása
         </button>

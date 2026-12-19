@@ -313,7 +313,7 @@ export function AuthModal({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-md bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl shadow-lg p-6 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-md bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl shadow-lg p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="auth-modal-title" className="font-display text-2xl font-semibold text-[#2E2A25]">
@@ -361,7 +361,8 @@ export function AuthModal({
                   <strong className="text-[#2E2A25]">{currentUser?.email || email}</strong>
                 </p>
                 <p>
-                  Kattints a levélben lévő hivatkozásra, majd nyomd meg az alábbi ellenőrzés gombot.
+                  Kattints a levélben lévő hivatkozásra. Ha utána visszatérsz erre az oldalra, a
+                  fiókod automatikusan aktiválódik — vagy nyomd meg az alábbi gombot.
                 </p>
               </div>
             </div>
