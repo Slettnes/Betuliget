@@ -224,18 +224,6 @@ export function RoundSummary({
             <span>Eredmény és napi sorozat mentése a toplistára...</span>
           ) : saveMessage ? (
             <span>{saveMessage}</span>
-          ) : user && !user.emailVerified ? (
-            <span>
-              Az e-mail-címed még megerősítésre vár.{' '}
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="underline underline-offset-2 text-[#A6755D] font-medium cursor-pointer"
-              >
-                Megerősítés ellenőrzése / újraküldés
-              </button>{' '}
-              a toplista-mentéshez.
-            </span>
           ) : !user ? (
             <span>
               Vendégként játszottál.{' '}

@@ -53,15 +53,6 @@ export function TopBar({
             <span className="text-xs text-[#6E655B] whitespace-nowrap shrink-0">Betöltés...</span>
           ) : user ? (
             <>
-              {!user.emailVerified && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('login')}
-                  className="hidden sm:inline-flex px-3 py-2 text-xs font-medium text-[#A6755D] bg-[#F3E9E2] border border-[#A6755D]/40 rounded-lg hover:bg-[#EBDDD3] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] items-center"
-                >
-                  E-mail megerősítése
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onSignOut}

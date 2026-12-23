@@ -219,8 +219,8 @@ export async function registerWithEmail(
   const cleanName = sanitizeDisplayName(displayName || cleanEmail.split('@')[0]);
   const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
   await updateProfile(cred.user, { displayName: cleanName });
-  await sendVerificationEmailWithFallback(cred.user);
-  return cred.user;
+  await cred.user.reload();
+  return auth.currentUser ?? cred.user;
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {

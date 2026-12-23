@@ -127,7 +127,7 @@ function BetuligetApp() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      if (nextUser && nextUser.emailVerified) {
+      if (nextUser) {
         try {
           const loaded = await ensureUserProfile(nextUser);
           setProfile(loaded);
@@ -233,55 +233,18 @@ function BetuligetApp() {
     }
   }, []);
 
-  // Automatically re-check verification status when returning from the email client
-  useEffect(() => {
-    if (!user || user.emailVerified) return;
-
-    let checking = false;
-    const recheck = async () => {
-      if (checking || document.visibilityState === 'hidden') return;
-      checking = true;
-      try {
-        const refreshed = await refreshCurrentUser();
-        if (refreshed && refreshed.emailVerified) {
-          setUser(refreshed);
-          const loaded = await ensureUserProfile(refreshed);
-          setProfile(loaded);
-          setAuthModalOpen(false);
-          setAuthNotice({
-            kind: 'ok',
-            text: 'Az e-mail-címed sikeresen megerősítve! Mostantól az eredményeid a toplistára is mentődnek.',
-          });
-        }
-      } catch {
-        // silent retry on next focus
-      } finally {
-        checking = false;
-      }
-    };
-
-    window.addEventListener('focus', recheck);
-    document.addEventListener('visibilitychange', recheck);
-    return () => {
-      window.removeEventListener('focus', recheck);
-      document.removeEventListener('visibilitychange', recheck);
-    };
-  }, [user]);
-
   const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);
     setAuthModalOpen(true);
   }, []);
 
-  const handleVerifiedAuthSuccess = useCallback(async (verifiedUser: User) => {
-    setUser(verifiedUser);
-    if (verifiedUser.emailVerified) {
-      try {
-        const loaded = await ensureUserProfile(verifiedUser);
-        setProfile(loaded);
-      } catch (err) {
-        console.error('Failed to load profile after verification:', err);
-      }
+  const handleVerifiedAuthSuccess = useCallback(async (signedInUser: User) => {
+    setUser(signedInUser);
+    try {
+      const loaded = await ensureUserProfile(signedInUser);
+      setProfile(loaded);
+    } catch (err) {
+      console.error('Failed to load profile after sign-in:', err);
     }
   }, []);
 
@@ -318,13 +281,6 @@ function BetuligetApp() {
 
       if (!user) {
         setSaveMessage(null);
-        return;
-      }
-
-      if (!user.emailVerified) {
-        setSaveMessage(
-          'A pontszám toplistára mentéséhez erősítsd meg az e-mail-címedet a kiküldött levélben található linkkel.',
-        );
         return;
       }
 
@@ -390,24 +346,6 @@ function BetuligetApp() {
               className="text-xs font-medium text-[#6E655B] hover:text-[#2E2A25] cursor-pointer shrink-0 whitespace-nowrap"
             >
               Bezárás
-            </button>
-          </div>
-        </div>
-      )}
-
-      {user && !user.emailVerified && (
-        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-3 sm:pt-4">
-          <div className="bg-[#F3E9E2] border border-[#A6755D]/40 text-[#2E2A25] text-xs px-4 py-2.5 rounded-lg flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Az e-mail-címed (<strong>{user.email}</strong>) még megerősítésre vár — a levélben
-              lévő linkre kattintás után automatikusan aktiválódik a fiókod.
-            </span>
-            <button
-              type="button"
-              onClick={() => openAuthModal('login')}
-              className="underline font-medium text-[#8E614B] hover:text-[#2E2A25] cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              Megerősítés ellenőrzése / újraküldés
             </button>
           </div>
         </div>

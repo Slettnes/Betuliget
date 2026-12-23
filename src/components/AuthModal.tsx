@@ -80,8 +80,6 @@ export function AuthModal({
       setMode('reset');
       setPassword('');
       setConfirmPassword('');
-    } else if (currentUser && !currentUser.emailVerified) {
-      setMode('verify');
     } else {
       setMode(initialMode === 'reset' ? 'login' : initialMode);
     }
@@ -196,13 +194,8 @@ export function AuthModal({
     setBusy(true);
     try {
       const user = await signInWithEmail(email, password);
-      if (!user.emailVerified) {
-        setMode('verify');
-        setInfo('A fiókod még nincs megerősítve. Kattints a megerősítő e-mailben lévő linkre.');
-      } else {
-        await onVerifiedSuccess(user);
-        onClose();
-      }
+      await onVerifiedSuccess(user);
+      onClose();
     } catch (err) {
       setError(formatFirebaseAuthError(err));
     } finally {
@@ -250,12 +243,9 @@ export function AuthModal({
 
     setBusy(true);
     try {
-      await registerWithEmail(email, password, cleanName);
-      setMode('verify');
-      setResendCooldown(60);
-      setInfo(
-        'Megerősítő e-mailt küldtünk! Kattints a levélben lévő linkre, majd ellenőrizd itt az állapotot.',
-      );
+      const createdUser = await registerWithEmail(email, password, cleanName);
+      await onVerifiedSuccess(createdUser);
+      onClose();
     } catch (err) {
       setError(formatFirebaseAuthError(err));
       regenerateCaptcha();
@@ -266,20 +256,9 @@ export function AuthModal({
 
   const handleForgotPassword = async () => {
     setError(null);
-    setInfo(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Először írd be az e-mail-címedet a jelszó-visszaállításhoz.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await sendPasswordReset(email);
-      setInfo('Jelszó-visszaállító e-mailt küldtünk a megadott címre.');
-    } catch (err) {
-      setError(formatFirebaseAuthError(err));
-    } finally {
-      setBusy(false);
-    }
+    setInfo(
+      'Elfelejtett jelszó esetén kérjük, írj nekünk a stafi@stafi.hu címre, vagy lépj be Google-fiókkal.',
+    );
   };
 
   const handleCheckVerification = async () => {
@@ -723,7 +702,7 @@ export function AuthModal({
                   disabled={busy}
                   className="w-full py-2.5 px-4 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  {busy ? 'Regisztráció...' : 'Regisztráció és megerősítő e-mail küldése'}
+                  {busy ? 'Regisztráció...' : 'Fiók létrehozása'}
                 </button>
               </form>
             )}
