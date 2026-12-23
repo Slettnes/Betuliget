@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   applyActionCode,
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
   getAuth,
   sendEmailVerification,
@@ -10,6 +11,7 @@ import {
   signInWithPopup,
   signOut,
   updateProfile,
+  verifyPasswordResetCode,
   type ActionCodeSettings,
   type User,
 } from 'firebase/auth';
@@ -193,6 +195,14 @@ async function sendVerificationEmailWithFallback(user: User): Promise<void> {
 
 export async function verifyEmailWithCode(oobCode: string): Promise<void> {
   await applyActionCode(auth, oobCode);
+}
+
+export async function verifyPasswordResetActionCode(oobCode: string): Promise<string> {
+  return verifyPasswordResetCode(auth, oobCode);
+}
+
+export async function completePasswordReset(oobCode: string, newPassword: string): Promise<void> {
+  await confirmPasswordReset(auth, oobCode, newPassword);
 }
 
 export async function signInWithGoogle(): Promise<User> {

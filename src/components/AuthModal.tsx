@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, MailCheck, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
+  completePasswordReset,
   formatFirebaseAuthError,
   refreshCurrentUser,
   registerWithEmail,
@@ -13,10 +14,13 @@ import {
 
 interface AuthModalProps {
   open: boolean;
-  initialMode?: 'login' | 'register';
+  initialMode?: 'login' | 'register' | 'reset';
+  resetCode?: string | null;
+  resetEmail?: string | null;
   currentUser: User | null;
   onClose: () => void;
   onVerifiedSuccess: (user: User) => Promise<void> | void;
+  onPasswordResetDone?: () => void;
   onOpenLegal?: (target: 'PRIVACY' | 'TERMS') => void;
 }
 
@@ -35,12 +39,15 @@ function generateCaptchaCode(length = 5): string {
 export function AuthModal({
   open,
   initialMode = 'login',
+  resetCode = null,
+  resetEmail = null,
   currentUser,
   onClose,
   onVerifiedSuccess,
+  onPasswordResetDone,
   onOpenLegal,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'register' | 'verify'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'reset'>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -69,13 +76,17 @@ export function AuthModal({
     openedAtRef.current = Date.now();
     setError(null);
     setInfo(null);
-    if (currentUser && !currentUser.emailVerified) {
+    if (initialMode === 'reset' && resetCode) {
+      setMode('reset');
+      setPassword('');
+      setConfirmPassword('');
+    } else if (currentUser && !currentUser.emailVerified) {
       setMode('verify');
     } else {
-      setMode(initialMode);
+      setMode(initialMode === 'reset' ? 'login' : initialMode);
     }
     regenerateCaptcha();
-  }, [currentUser, initialMode, open, regenerateCaptcha]);
+  }, [currentUser, initialMode, open, regenerateCaptcha, resetCode]);
 
   useEffect(() => {
     if (!open) return;
@@ -308,6 +319,38 @@ export function AuthModal({
     }
   };
 
+  const handleCompletePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+    if (!resetCode) {
+      setError('A jelszó-visszaállító kód hiányzik vagy lejárt.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Az új jelszó legalább 6 karakter hosszú legyen.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('A két jelszó nem egyezik.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await completePasswordReset(resetCode, password);
+      if (resetEmail) setEmail(resetEmail);
+      setPassword('');
+      setConfirmPassword('');
+      setMode('login');
+      setInfo('A jelszavad sikeresen megváltozott! Most már beléphetsz az új jelszóval.');
+      onPasswordResetDone?.();
+    } catch (err) {
+      setError(formatFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#2E2A25]/45 backdrop-blur-xs flex items-center justify-center p-4"
@@ -321,14 +364,20 @@ export function AuthModal({
             <h2 id="auth-modal-title" className="font-display text-2xl font-semibold text-[#2E2A25]">
               {mode === 'verify'
                 ? 'E-mail-cím megerősítése'
-                : mode === 'register'
-                  ? 'Fiók létrehozása'
-                  : 'Bejelentkezés a Betűligetbe'}
+                : mode === 'reset'
+                  ? 'Új jelszó beállítása'
+                  : mode === 'register'
+                    ? 'Fiók létrehozása'
+                    : 'Bejelentkezés a Betűligetbe'}
             </h2>
             <p className="text-xs text-[#6E655B] mt-1">
               {mode === 'verify'
                 ? 'A toplista és a napi sorozat csak megerősített e-mail-címmel menthető.'
-                : 'Szinkronizáld a napi sorozatodat és kerülj fel a közös toplistára.'}
+                : mode === 'reset'
+                  ? resetEmail
+                    ? `Adj meg új jelszót a(z) ${resetEmail} fiókhoz.`
+                    : 'Adj meg egy új jelszót a fiókodhoz.'
+                  : 'Szinkronizáld a napi sorozatodat és kerülj fel a közös toplistára.'}
             </p>
           </div>
           <button
@@ -391,6 +440,48 @@ export function AuthModal({
               </button>
             </div>
           </div>
+        ) : mode === 'reset' ? (
+          <form onSubmit={(e) => void handleCompletePasswordReset(e)} className="space-y-3.5">
+            <div className="space-y-1">
+              <label htmlFor="auth-reset-pass" className="block text-xs font-medium text-[#2E2A25]">
+                Új jelszó (min. 6 karakter)
+              </label>
+              <input
+                id="auth-reset-pass"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F7F4EE] border border-[#DDD4C6] rounded-lg text-[#2E2A25] focus:outline-none focus:border-[#5D7357]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="auth-reset-pass2" className="block text-xs font-medium text-[#2E2A25]">
+                Új jelszó megerősítése
+              </label>
+              <input
+                id="auth-reset-pass2"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F7F4EE] border border-[#DDD4C6] rounded-lg text-[#2E2A25] focus:outline-none focus:border-[#5D7357]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 px-4 text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {busy ? 'Mentés...' : 'Új jelszó mentése'}
+            </button>
+          </form>
         ) : (
           <>
             {/* Google Sign-In */}

@@ -20,6 +20,7 @@ import {
   refreshCurrentUser,
   signOutUser,
   verifyEmailWithCode,
+  verifyPasswordResetActionCode,
 } from './firebase';
 import type {
   GameScreen,
@@ -94,7 +95,9 @@ function BetuligetApp() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [activeWorldPrompt, setActiveWorldPrompt] = useState<WorldPromptData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [resetCode, setResetCode] = useState<string | null>(null);
+  const [resetEmail, setResetEmail] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const recentAnchorsRef = useRef<string[]>([]);
@@ -162,6 +165,34 @@ function BetuligetApp() {
               kind: 'ok',
               text: 'Köszönjük! Az e-mail-címed megerősítése sikeres volt — mostantól a toplista és a napi sorozat is mentődik.',
             });
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setAuthNotice({
+              kind: 'err',
+              text: formatFirebaseAuthError(err),
+            });
+          }
+        } finally {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (mode === 'resetPassword' && oobCode) {
+      let cancelled = false;
+      void (async () => {
+        try {
+          const emailForReset = await verifyPasswordResetActionCode(oobCode);
+          if (!cancelled) {
+            setResetCode(oobCode);
+            setResetEmail(emailForReset);
+            setAuthModalMode('reset');
+            setAuthModalOpen(true);
           }
         } catch (err) {
           if (!cancelled) {
@@ -462,9 +493,15 @@ function BetuligetApp() {
       <AuthModal
         open={authModalOpen}
         initialMode={authModalMode}
+        resetCode={resetCode}
+        resetEmail={resetEmail}
         currentUser={user}
         onClose={() => setAuthModalOpen(false)}
         onVerifiedSuccess={handleVerifiedAuthSuccess}
+        onPasswordResetDone={() => {
+          setResetCode(null);
+          setResetEmail(null);
+        }}
         onOpenLegal={(target) => {
           setAuthModalOpen(false);
           navigateScreen(target);
