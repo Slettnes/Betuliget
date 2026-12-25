@@ -1,4 +1,5 @@
 import type { DialectEntry } from '../types/game';
+import { tokenizeHungarianGraphemes } from './hungarianGraphemes';
 
 /**
  * Kurált magyar tájszótár (3–8 betűs hiteles tájszavak köznyelvi jelentéssel és tájegységgel).
@@ -574,6 +575,15 @@ export const SIX_LETTER_DIALECT_TARGETS: string[] = Array.from(dialectMap.keys()
     'zsúpfa', 'pászta', 'pampuk', 'lipity', 'kóróka', 'répafő', 'lócaág',
   ]);
   return preferBase.has(w);
+});
+
+/**
+ * 5 magyar betűjegyű tájszó-célpontok a 5 betűs Szókitalálóhoz
+ * (a CS, DZ, DZS, GY, LY, NY, SZ, TY, ZS egy betűhelynek számít).
+ */
+export const FIVE_LETTER_DIALECT_TARGETS: string[] = Array.from(dialectMap.keys()).filter((w) => {
+  if (!/^[a-záéíóöőúüű]+$/.test(w)) return false;
+  return tokenizeHungarianGraphemes(w).length === 5;
 });
 
 /**

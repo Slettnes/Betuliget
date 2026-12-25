@@ -1,15 +1,19 @@
 interface RulesViewProps {
   roundSeconds?: number;
   leaderboardLimit?: number;
+  wordleDailyLimit?: number;
   onStartGame: () => void;
   onStartWordle: () => void;
+  onStartWordSea?: () => void;
 }
 
 export function RulesView({
   roundSeconds = 90,
   leaderboardLimit = 10,
+  wordleDailyLimit = 3,
   onStartGame,
   onStartWordle,
+  onStartWordSea,
 }: RulesViewProps) {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8 relative z-10">
@@ -19,8 +23,8 @@ export function RulesView({
             Játékszabályok és pontszámítás
           </h1>
           <p className="text-sm text-[#6E655B]">
-            Minden tudnivaló a {roundSeconds} másodperces szókirakóról, a versenyen kívüli
-            töprengésről, a tájszó módról és a 6 betűs Szókitalálóról.
+            Minden tudnivaló a {roundSeconds} másodperces Szókirakóról, az 5 betűs Szókitalálóról,
+            a 7×7-es Szótengerről és a tájszó módról.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
@@ -36,8 +40,17 @@ export function RulesView({
             onClick={onStartWordle}
             className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 min-h-[44px] text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            6 betűs Szókitaláló
+            5 betűs Szókitaláló
           </button>
+          {onStartWordSea && (
+            <button
+              type="button"
+              onClick={onStartWordSea}
+              className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 min-h-[44px] text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Szótenger (7×7)
+            </button>
+          )}
         </div>
       </div>
 
@@ -88,16 +101,27 @@ export function RulesView({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
           <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-            3. 6 betűs Szókitaláló
+            3. 5 betűs Szókitaláló
           </h2>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Ebben a játékmódban egyetlen betű sincs megadva előre: legfeljebb{' '}
-            <strong className="text-[#2E2A25]">6 próbálkozásból</strong> kell kitalálnod a rejtett 6
-            betűs magyar szót.
+            Ebben a játékmódban legfeljebb{' '}
+            <strong className="text-[#2E2A25]">6 próbálkozásból</strong> kell kitalálnod a rejtett
+            5 betűs magyar szót. A kettős és hármas mássalhangzók (
+            <strong className="text-[#2E2A25]">CS, DZ, DZS, GY, LY, NY, SZ, TY, ZS</strong>) egy-egy
+            önálló billentyűnek és egyetlen mezőnek számítanak.
           </p>
           <p className="text-sm leading-relaxed text-[#6E655B]">
             Minden tipp után a zöld pipás mező jó helyen lévő betűt, a terrakotta karikás mező rossz
             helyen lévő találatot, a homokszínű mező pedig hiányzó betűt jelez.
+            {wordleDailyLimit > 0 ? (
+              <>
+                {' '}
+                Naponta legfeljebb <strong className="text-[#2E2A25]">{wordleDailyLimit}</strong>{' '}
+                befejezett kör játszható.
+              </>
+            ) : (
+              ' Jelenleg korlátlan számú kör játszható naponta.'
+            )}
           </p>
         </section>
 
@@ -114,9 +138,29 @@ export function RulesView({
         </section>
       </div>
 
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
+        <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
+          5. Szótenger (7×7-es betűnégyzet)
+        </h2>
+        <p className="text-sm leading-relaxed text-[#6E655B]">
+          A <strong className="text-[#2E2A25]">Szótengerben</strong> egy 7×7-es betűrácsban
+          legfeljebb <strong className="text-[#2E2A25]">20</strong> darab, 3–7 betűs magyar szót
+          találsz <strong className="text-[#2E2A25]">egyenes vonalban, mind a 8 irányban</strong>{' '}
+          (vízszintesen, függőlegesen, átlósan, előre és visszafelé). A szavak egymást
+          keresztezhetik, de ugyanazon a vonalon nem lóghatnak egymásba.
+        </p>
+        <p className="text-sm leading-relaxed text-[#6E655B]">
+          A hivatalos kör <strong className="text-[#2E2A25]">150 másodpercig</strong> (2:30) tart,
+          utána versenyen kívül tovább töprenghetsz. A Szótenger{' '}
+          <strong className="text-[#2E2A25]">külön Top {leaderboardLimit} toplistát</strong> kap,
+          ahová a köznyelvi és a tájszavas hivatalos eredmények egyaránt felkerülnek — a tájszavas
+          körök egyértelműen külön jelölve és szűrhetően.
+        </p>
+      </section>
+
       <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-4">
         <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-          5. Pontozás, Top {leaderboardLimit} toplista és jutalompálya
+          6. Pontozás, Top {leaderboardLimit} toplista és jutalompálya
         </h2>
         <p className="text-sm text-[#6E655B]">
           A köznyelvi {roundSeconds} másodperces körök hivatalos eredményei kerülnek fel a közös{' '}

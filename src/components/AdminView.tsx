@@ -5,7 +5,9 @@ import {
   PRIMARY_ADMIN_EMAIL,
   addAdminEmail,
   deleteLeaderboardEntry,
+  deleteWordSeaLeaderboardEntry,
   fetchLeaderboard,
+  fetchWordSeaLeaderboard,
   listAdminEmails,
   removeAdminEmail,
   saveAppSettings,
@@ -15,6 +17,7 @@ import type {
   AppSettings,
   LeaderboardEntry,
   SeasonTheme,
+  WordSeaLeaderboardEntry,
 } from '../types/game';
 
 interface AdminViewProps {
@@ -57,6 +60,7 @@ const THEME_OPTIONS: {
 ];
 
 const ROUND_PRESETS = [60, 90, 120, 180];
+const WORDLE_LIMIT_PRESETS = [0, 1, 3, 5, 10];
 
 export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminViewProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
@@ -71,6 +75,8 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
 
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(true);
+  const [wordSeaEntries, setWordSeaEntries] = useState<WordSeaLeaderboardEntry[]>([]);
+  const [loadingWordSeaEntries, setLoadingWordSeaEntries] = useState(true);
 
   useEffect(() => {
     setDraft(settings);
@@ -101,6 +107,18 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
       })
       .finally(() => {
         if (active) setLoadingEntries(false);
+      });
+
+    setLoadingWordSeaEntries(true);
+    fetchWordSeaLeaderboard(10)
+      .then((rows) => {
+        if (active) setWordSeaEntries(rows);
+      })
+      .catch(() => {
+        if (active) setWordSeaEntries([]);
+      })
+      .finally(() => {
+        if (active) setLoadingWordSeaEntries(false);
       });
 
     return () => {
@@ -196,6 +214,15 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
     }
   };
 
+  const handleDeleteWordSeaEntry = async (entryId: string) => {
+    try {
+      await deleteWordSeaLeaderboardEntry(entryId);
+      setWordSeaEntries((prev) => prev.filter((row) => row.id !== entryId));
+    } catch {
+      // ignore silently here or show notice
+    }
+  };
+
   const currentUserEmail = user.email?.trim().toLowerCase() ?? '';
 
   return (
@@ -218,7 +245,7 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
             </h2>
             <p className="text-sm text-[#6E655B]">
               A választott téma azonnal frissül minden játékosnál. A mozgó díszítő effektek aktív
-              játék közben (Szókirakó, Szókitaláló) automatikusan szünetelnek minden platformon.
+              játék közben (Szókirakó, Szókitaláló, Szótenger) automatikusan szünetelnek minden platformon.
             </p>
           </div>
 
@@ -338,6 +365,48 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
                 className="w-24 px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums bg-white border border-[#DDD4C6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#5D7357]/35"
               />
             </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <label htmlFor="admin-wordle-limit" className="block text-xs font-medium text-[#6E655B]">
+                Szókitaláló napi limit (0 = korlátlan, 1–50 kör/nap)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  id="admin-wordle-limit"
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={draft.wordleDailyLimit}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    setDraft((prev) => ({
+                      ...prev,
+                      wordleDailyLimit: Number.isFinite(parsed)
+                        ? Math.max(0, Math.min(50, Math.round(parsed)))
+                        : 0,
+                    }));
+                  }}
+                  className="w-24 px-3 py-2 min-h-[40px] text-sm font-mono tabular-nums bg-white border border-[#DDD4C6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#5D7357]/35"
+                />
+                {WORDLE_LIMIT_PRESETS.map((limitVal) => (
+                  <button
+                    key={limitVal}
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, wordleDailyLimit: limitVal }))}
+                    className={`px-3 py-2 min-h-[40px] text-xs font-mono rounded-lg border cursor-pointer transition-colors ${
+                      draft.wordleDailyLimit === limitVal
+                        ? 'bg-[#5D7357] text-[#FCFBF8] border-[#5D7357]'
+                        : 'bg-white text-[#2E2A25] border-[#DDD4C6] hover:bg-[#EFEAE0]'
+                    }`}
+                  >
+                    {limitVal === 0 ? 'Korlátlan' : `${limitVal}/nap`}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#6E655B]">
+                A napi számláló éjfélkor automatikusan nullázódik. Egy kör a befejezéskor (találat vagy 6. tipp után) számítódik be.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-[#EFEAE0] pt-4">
@@ -358,13 +427,28 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
 
             <label className="flex items-start justify-between gap-3 cursor-pointer">
               <div>
-                <span className="block text-sm font-medium text-[#2E2A25]">6 betűs Szókitaláló</span>
-                <span className="block text-xs text-[#6E655B]">6 körös Wordle-szerű játék</span>
+                <span className="block text-sm font-medium text-[#2E2A25]">5 betűs Szókitaláló</span>
+                <span className="block text-xs text-[#6E655B]">6 körös magyar Wordle kettős betűkkel</span>
               </div>
               <input
                 type="checkbox"
                 checked={draft.enableWordle}
                 onChange={(e) => setDraft((prev) => ({ ...prev, enableWordle: e.target.checked }))}
+                className="mt-1 w-5 h-5 accent-[#5D7357] cursor-pointer"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-3 cursor-pointer">
+              <div>
+                <span className="block text-sm font-medium text-[#2E2A25]">Szótenger (7×7)</span>
+                <span className="block text-xs text-[#6E655B]">150 mp-es, max. 20 szavas szókereső</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={draft.enableWordSea}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, enableWordSea: e.target.checked }))
+                }
                 className="mt-1 w-5 h-5 accent-[#5D7357] cursor-pointer"
               />
             </label>
@@ -568,7 +652,7 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
       <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl overflow-hidden">
         <div className="px-5 sm:px-6 py-4 border-b border-[#EFEAE0]">
           <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
-            Toplista moderáció (Top 10)
+            Szókirakó toplista moderáció (Top 10)
           </h2>
         </div>
         {loadingEntries ? (
@@ -596,6 +680,66 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
                       <button
                         type="button"
                         onClick={() => handleDeleteEntry(row.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-[#A6755D] hover:bg-[#F3E9E2] rounded-md cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Törlés
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Szótenger toplista moderáció */}
+      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#EFEAE0]">
+          <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
+            Szótenger toplista moderáció (Top 10)
+          </h2>
+        </div>
+        {loadingWordSeaEntries ? (
+          <p className="p-6 text-sm text-[#6E655B] text-center">Betöltés...</p>
+        ) : wordSeaEntries.length === 0 ? (
+          <p className="p-6 text-sm text-[#6E655B] text-center">
+            Nincs bejegyzés a Szótenger toplistán.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm border-collapse tabular-nums">
+              <thead>
+                <tr className="border-b border-[#DDD4C6] bg-[#EFEAE0]/50 text-xs font-medium text-[#6E655B]">
+                  <th className="py-2.5 px-5">Hely</th>
+                  <th className="py-2.5 px-4">Játékos</th>
+                  <th className="py-2.5 px-4">Szótár</th>
+                  <th className="py-2.5 px-4 text-right">Pontszám</th>
+                  <th className="py-2.5 px-5 text-right">Művelet</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEAE0]">
+                {wordSeaEntries.map((row, idx) => (
+                  <tr key={row.id}>
+                    <td className="py-3 px-5 font-mono text-xs text-[#6E655B]">{idx + 1}.</td>
+                    <td className="py-3 px-4 font-medium text-[#2E2A25]">{row.displayName}</td>
+                    <td className="py-3 px-4 text-xs">
+                      <span
+                        className={
+                          row.lexiconMode === 'dialect'
+                            ? 'font-semibold text-[#A6755D]'
+                            : 'text-[#6E655B]'
+                        }
+                      >
+                        {row.lexiconMode === 'dialect' ? 'Tájszavak' : 'Köznyelvi'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-[#5D7357]">{row.score} pt</td>
+                    <td className="py-3 px-5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteWordSeaEntry(row.id)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-[#A6755D] hover:bg-[#F3E9E2] rounded-md cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

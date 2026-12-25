@@ -9,9 +9,11 @@ import { DICTIONARY_HU_WORDS } from './hungarianDictionaryData';
 import {
   DIALECT_ANCHOR_WORDS_8,
   DIALECT_WORD_SET,
+  FIVE_LETTER_DIALECT_TARGETS,
   SIX_LETTER_DIALECT_TARGETS,
   isValidDialectWord,
 } from './hungarianDialects';
+import { tokenizeHungarianGraphemes } from './hungarianGraphemes';
 
 const LETTER_POINTS: Record<string, number> = {
   A: 1,
@@ -1711,4 +1713,89 @@ export function evaluateWordleGuess(guess: string, target: string): WordleLetter
 
   return result;
 }
+
+/**
+ * 5 magyar betűjegyű (CS, DZ, DZS, GY, LY, NY, SZ, TY, ZS = 1 mező) köznyelvi célkészlet.
+ */
+export const FIVE_LETTER_STANDARD_TARGETS: string[] = Array.from(
+  new Set(
+    [
+      ...RAW_SIX_LETTER_STANDARD_TARGETS.trim()
+        .split(/\s+/)
+        .map((w) => w.trim().toLocaleLowerCase('hu-HU')),
+      ...Array.from(HUNGARIAN_WORD_SET),
+    ].filter(
+      (w) =>
+        /^[a-záéíóöőúüű]+$/.test(w) &&
+        HUNGARIAN_WORD_SET.has(w) &&
+        tokenizeHungarianGraphemes(w).length === 5,
+    ),
+  ),
+);
+
+export function pickFiveLetterTarget(
+  lexiconMode: LexiconMode = 'standard',
+  recentTargets: string[] = [],
+): string {
+  const pool =
+    lexiconMode === 'dialect' ? FIVE_LETTER_DIALECT_TARGETS : FIVE_LETTER_STANDARD_TARGETS;
+  const fresh = pool.filter((w) => !recentTargets.includes(w));
+  const active = fresh.length > 0 ? fresh : pool;
+  return active[Math.floor(Math.random() * active.length)] ?? 'abrosz';
+}
+
+export function isValidFiveLetterGuess(
+  wordOrTokens: string | string[],
+  lexiconMode: LexiconMode = 'standard',
+): boolean {
+  const raw = Array.isArray(wordOrTokens) ? wordOrTokens.join('') : wordOrTokens;
+  const normalized = raw.trim().toLocaleLowerCase('hu-HU');
+  if (!/^[a-záéíóöőúüű]+$/.test(normalized)) {
+    return false;
+  }
+  const tokens = Array.isArray(wordOrTokens)
+    ? wordOrTokens.map((t) => t.toLocaleLowerCase('hu-HU'))
+    : tokenizeHungarianGraphemes(normalized);
+  if (tokens.length !== 5) {
+    return false;
+  }
+  if (lexiconMode === 'dialect') {
+    return isValidDialectWord(normalized) || isValidHungarianWord(normalized, 'standard');
+  }
+  return isValidHungarianWord(normalized, 'standard');
+}
+
+/**
+ * Pontos kétlépcsős Wordle-értékelés magyar betűjegyekre (tokenekre).
+ */
+export function evaluateWordleTokens(
+  guessTokens: string[],
+  targetTokens: string[],
+): WordleLetterState[] {
+  const g = guessTokens.map((t) => t.toLocaleLowerCase('hu-HU'));
+  const t = targetTokens.map((tk) => tk.toLocaleLowerCase('hu-HU'));
+  const result: WordleLetterState[] = new Array(t.length).fill('absent');
+  const remaining = new Map<string, number>();
+
+  for (let i = 0; i < t.length; i++) {
+    if (g[i] === t[i]) {
+      result[i] = 'correct';
+    } else {
+      remaining.set(t[i], (remaining.get(t[i]) ?? 0) + 1);
+    }
+  }
+
+  for (let i = 0; i < t.length; i++) {
+    if (result[i] === 'correct') continue;
+    const tk = g[i];
+    const left = remaining.get(tk) ?? 0;
+    if (left > 0) {
+      result[i] = 'present';
+      remaining.set(tk, left - 1);
+    }
+  }
+
+  return result;
+}
+
 

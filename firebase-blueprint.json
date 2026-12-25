@@ -141,7 +141,11 @@
         },
         "enableWordle": {
           "type": "boolean",
-          "description": "6 betűs Szókitaláló engedélyezése"
+          "description": "5 betűs Szókitaláló engedélyezése"
+        },
+        "enableWordSea": {
+          "type": "boolean",
+          "description": "7x7 Szótenger szókereső engedélyezése"
         },
         "enableDialectMode": {
           "type": "boolean",
@@ -150,6 +154,10 @@
         "enableOvertime": {
           "type": "boolean",
           "description": "Idő utáni versenyen kívüli töprengés engedélyezése"
+        },
+        "wordleDailyLimit": {
+          "type": "integer",
+          "description": "Napi Szókitaláló limit (0 = korlátlan, 1-50)"
         },
         "maintenanceMode": {
           "type": "boolean",
@@ -183,8 +191,10 @@
         "leaderboardLimit",
         "enableWordBuilder",
         "enableWordle",
+        "enableWordSea",
         "enableDialectMode",
         "enableOvertime",
+        "wordleDailyLimit",
         "maintenanceMode",
         "announcementEnabled",
         "announcementText",
@@ -217,6 +227,59 @@
         }
       },
       "required": ["email", "addedByUid", "addedAt"]
+    },
+    "WordSeaLeaderboardEntry": {
+      "title": "WordSeaLeaderboardEntry",
+      "description": "Külön Top 10 toplista bejegyzés a 150 másodperces 7x7 Szótenger játékról",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Beküldő játékos UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Játékos megjelenített beceneve"
+        },
+        "score": {
+          "type": "integer",
+          "description": "150 másodperces hivatalos pontszám"
+        },
+        "wordsCount": {
+          "type": "integer",
+          "description": "Megtalált szavak száma"
+        },
+        "longestWord": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 7,
+          "pattern": "^[a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]+$",
+          "description": "A kör leghosszabb megtalált szava"
+        },
+        "lexiconMode": {
+          "type": "string",
+          "enum": ["standard", "dialect"],
+          "description": "Szótár mód (köznyelvi vagy tájszavak)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Beküldés szerveridőbélyege"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "score",
+        "wordsCount",
+        "longestWord",
+        "lexiconMode",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -226,7 +289,11 @@
     },
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Megosztott publikus Top 10 toplista"
+      "description": "Megosztott publikus Szókirakó Top 10 toplista"
+    },
+    "/wordsea_leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/WordSeaLeaderboardEntry" },
+      "description": "Megosztott publikus Szótenger (7x7) Top 10 toplista tájszó jelöléssel"
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSettings" },

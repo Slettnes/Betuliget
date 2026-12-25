@@ -44,8 +44,10 @@ import {
   type AdminEmailRecord,
   type AppSettings,
   type LeaderboardEntry,
+  type LexiconMode,
   type SeasonTheme,
   type UserProfile,
+  type WordSeaLeaderboardEntry,
 } from './types/game';
 
 export const PRIMARY_ADMIN_EMAIL = 'stafi@stafi.hu';
@@ -552,23 +554,25 @@ export async function updateUserNickname(user: User, rawName: string): Promise<U
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
   }
 
-  // Szinkronizáljuk a játékos korábbi toplista-bejegyzéseinek megjelenített nevét
-  try {
-    const q = query(
-      collection(db, 'leaderboard'),
-      where('uid', '==', user.uid),
-      limit(50),
-    );
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      const batch = writeBatch(db);
-      snap.docs.forEach((docSnap) => {
-        batch.update(docSnap.ref, { displayName: cleanName });
-      });
-      await batch.commit();
+  // Szinkronizáljuk a játékos korábbi toplista-bejegyzéseinek megjelenített nevét mindkét ranglistán
+  for (const colName of ['leaderboard', 'wordsea_leaderboard'] as const) {
+    try {
+      const q = query(
+        collection(db, colName),
+        where('uid', '==', user.uid),
+        limit(50),
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((docSnap) => {
+          batch.update(docSnap.ref, { displayName: cleanName });
+        });
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn(`${colName} nickname sync skipped:`, err);
     }
-  } catch (err) {
-    console.warn('Leaderboard nickname sync skipped:', err);
   }
 
   const updated = await loadUserProfile(user.uid);
@@ -614,27 +618,29 @@ export async function deleteUserAccountCompletely(
     await reauthenticateUserAccount(user, passwordForReauth);
   }
 
-  // 2. A játékos összes korábbi toplista-bejegyzésének törlése (kötegelve, 50-esével)
+  // 2. A játékos összes korábbi toplista-bejegyzésének törlése mindkét ranglistán (50-esével)
   let deletedEntries = 0;
-  try {
-    while (true) {
-      const q = query(
-        collection(db, 'leaderboard'),
-        where('uid', '==', user.uid),
-        limit(50),
-      );
-      const snap = await getDocs(q);
-      if (snap.empty) break;
-      const batch = writeBatch(db);
-      snap.docs.forEach((docSnap) => {
-        batch.delete(docSnap.ref);
-      });
-      await batch.commit();
-      deletedEntries += snap.docs.length;
-      if (snap.docs.length < 50) break;
+  for (const colName of ['leaderboard', 'wordsea_leaderboard'] as const) {
+    try {
+      while (true) {
+        const q = query(
+          collection(db, colName),
+          where('uid', '==', user.uid),
+          limit(50),
+        );
+        const snap = await getDocs(q);
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        snap.docs.forEach((docSnap) => {
+          batch.delete(docSnap.ref);
+        });
+        await batch.commit();
+        deletedEntries += snap.docs.length;
+        if (snap.docs.length < 50) break;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${colName}?uid=${user.uid}`);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `leaderboard?uid=${user.uid}`);
   }
 
   // 3. Saját profil dokumentum törlése
@@ -651,6 +657,8 @@ export async function deleteUserAccountCompletely(
   try {
     window.localStorage.removeItem('betuliget_local_stats');
     window.localStorage.removeItem('betuliget_wordle_stats');
+    window.localStorage.removeItem('betuliget_wordle_daily');
+    window.localStorage.removeItem('betuliget_wordsea_stats');
   } catch {
     // ignore storage errors
   }
@@ -667,6 +675,86 @@ export async function deleteLeaderboardEntry(entryId: string): Promise<void> {
   }
 }
 
+export async function recordWordSeaLeaderboardEntry(
+  user: User,
+  params: {
+    score: number;
+    wordsCount: number;
+    longestWord: string;
+    lexiconMode: LexiconMode;
+  },
+): Promise<boolean> {
+  const safeName = sanitizeDisplayName(user.displayName || user.email?.split('@')[0]);
+  const safeScore = Math.max(0, Math.min(25000, Math.round(params.score)));
+  const safeWordsCount = Math.max(0, Math.min(200, Math.round(params.wordsCount)));
+  const cleanLongestWord = params.longestWord
+    .trim()
+    .replace(/[^a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]/g, '')
+    .slice(0, 7);
+
+  if (safeScore < 1 || safeWordsCount < 1 || cleanLongestWord.length < 3) {
+    return false;
+  }
+
+  const ref = doc(collection(db, 'wordsea_leaderboard'));
+  try {
+    await setDoc(ref, {
+      uid: user.uid,
+      displayName: safeName,
+      score: safeScore,
+      wordsCount: safeWordsCount,
+      longestWord: cleanLongestWord,
+      lexiconMode: params.lexiconMode === 'dialect' ? 'dialect' : 'standard',
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'wordsea_leaderboard');
+  }
+}
+
+export async function fetchWordSeaLeaderboard(maxRows = 10): Promise<WordSeaLeaderboardEntry[]> {
+  const path = 'wordsea_leaderboard';
+  const safeLimit = Math.max(1, Math.min(10, maxRows));
+  try {
+    const q = query(
+      collection(db, path),
+      where('score', '>=', 1),
+      where('score', '<=', 25000),
+      orderBy('score', 'desc'),
+      limit(safeLimit),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      const ts = d.createdAt;
+      const createdAtMs =
+        ts instanceof Timestamp ? ts.toMillis() : typeof ts === 'number' ? ts : Date.now();
+      return {
+        id: docSnap.id,
+        uid: String(d.uid ?? ''),
+        displayName: sanitizeDisplayName(String(d.displayName ?? 'Játékos')),
+        score: Number(d.score ?? 0),
+        wordsCount: Number(d.wordsCount ?? 0),
+        longestWord: String(d.longestWord ?? ''),
+        lexiconMode: d.lexiconMode === 'dialect' ? 'dialect' : 'standard',
+        createdAtMs,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteWordSeaLeaderboardEntry(entryId: string): Promise<void> {
+  const path = `wordsea_leaderboard/${entryId}`;
+  try {
+    await deleteDoc(doc(db, 'wordsea_leaderboard', entryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 function normalizeAppSettings(data: Record<string, unknown> | undefined): AppSettings {
   if (!data) return DEFAULT_APP_SETTINGS;
   const rawTheme = String(data.theme ?? DEFAULT_APP_SETTINGS.theme);
@@ -675,6 +763,7 @@ function normalizeAppSettings(data: Record<string, unknown> | undefined): AppSet
     : DEFAULT_APP_SETTINGS.theme;
   const roundRaw = Number(data.roundSeconds ?? DEFAULT_APP_SETTINGS.roundSeconds);
   const limitRaw = Number(data.leaderboardLimit ?? DEFAULT_APP_SETTINGS.leaderboardLimit);
+  const wordleLimitRaw = Number(data.wordleDailyLimit ?? DEFAULT_APP_SETTINGS.wordleDailyLimit);
 
   return {
     theme,
@@ -692,6 +781,10 @@ function normalizeAppSettings(data: Record<string, unknown> | undefined): AppSet
       typeof data.enableWordle === 'boolean'
         ? data.enableWordle
         : DEFAULT_APP_SETTINGS.enableWordle,
+    enableWordSea:
+      typeof data.enableWordSea === 'boolean'
+        ? data.enableWordSea
+        : DEFAULT_APP_SETTINGS.enableWordSea,
     enableDialectMode:
       typeof data.enableDialectMode === 'boolean'
         ? data.enableDialectMode
@@ -700,6 +793,9 @@ function normalizeAppSettings(data: Record<string, unknown> | undefined): AppSet
       typeof data.enableOvertime === 'boolean'
         ? data.enableOvertime
         : DEFAULT_APP_SETTINGS.enableOvertime,
+    wordleDailyLimit: Number.isFinite(wordleLimitRaw)
+      ? Math.max(0, Math.min(50, Math.round(wordleLimitRaw)))
+      : DEFAULT_APP_SETTINGS.wordleDailyLimit,
     maintenanceMode:
       typeof data.maintenanceMode === 'boolean'
         ? data.maintenanceMode
@@ -744,8 +840,10 @@ export async function saveAppSettings(user: User, next: AppSettings): Promise<vo
     leaderboardLimit: Math.max(3, Math.min(10, Math.round(next.leaderboardLimit))),
     enableWordBuilder: Boolean(next.enableWordBuilder),
     enableWordle: Boolean(next.enableWordle),
+    enableWordSea: Boolean(next.enableWordSea),
     enableDialectMode: Boolean(next.enableDialectMode),
     enableOvertime: Boolean(next.enableOvertime),
+    wordleDailyLimit: Math.max(0, Math.min(50, Math.round(next.wordleDailyLimit))),
     maintenanceMode: Boolean(next.maintenanceMode),
     announcementEnabled: Boolean(next.announcementEnabled),
     announcementText: next.announcementText.trim().slice(0, 200),

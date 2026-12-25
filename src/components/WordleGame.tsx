@@ -2,10 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Delete, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import { getDialectEntry } from '../data/hungarianDialects';
 import {
-  evaluateWordleGuess,
-  isValidSixLetterGuess,
-  pickSixLetterTarget,
+  HUNGARIAN_MULTI_CONSONANTS_UPPER,
+  appendPhysicalKeyToTokens,
+  tokenizeHungarianGraphemes,
+} from '../data/hungarianGraphemes';
+import {
+  evaluateWordleTokens,
+  isValidFiveLetterGuess,
+  pickFiveLetterTarget,
 } from '../data/hungarianLexicon';
+import { getLocalDayString } from '../firebase';
 import type { LexiconMode, WordleLetterState } from '../types/game';
 import { soundEngine } from '../utils/sound';
 
@@ -13,13 +19,14 @@ interface WordleGameProps {
   lexiconMode: LexiconMode;
   onChangeLexiconMode: (mode: LexiconMode) => void;
   enableDialectMode?: boolean;
+  dailyLimit?: number;
   muted: boolean;
   onToggleMute: () => void;
   onBackToMenu: () => void;
 }
 
 interface WordleRow {
-  guess: string;
+  tokens: string[];
   states: WordleLetterState[];
 }
 
@@ -30,11 +37,18 @@ interface WordleStats {
   maxStreak: number;
 }
 
-const WORD_LENGTH = 6;
+const WORD_LENGTH = 5;
 const MAX_ATTEMPTS = 6;
 const STATS_STORAGE_KEY = 'betuliget_wordle_stats';
+const DAILY_STORAGE_KEY = 'betuliget_wordle_daily';
+
+interface DailyUsage {
+  day: string;
+  count: number;
+}
 
 const KEYBOARD_ROWS: string[][] = [
+  [...HUNGARIAN_MULTI_CONSONANTS_UPPER],
   ['Á', 'É', 'Í', 'Ó', 'Ö', 'Ő', 'Ú', 'Ü', 'Ű'],
   ['Q', 'W', 'E', 'R', 'T', 'Z', 'U', 'I', 'O', 'P'],
   ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
@@ -42,6 +56,7 @@ const KEYBOARD_ROWS: string[][] = [
 ];
 
 const VALID_HU_LETTER = /^[A-ZÁÉÍÓÖŐÚÜŰ]$/;
+const MULTI_KEY_SET = new Set<string>(HUNGARIAN_MULTI_CONSONANTS_UPPER);
 
 const STATE_PRIORITY: Record<WordleLetterState, number> = {
   absent: 1,
@@ -84,35 +99,97 @@ function recordWordleStats(won: boolean): WordleStats {
   return next;
 }
 
+function readDailyWordleUsage(): number {
+  const today = getLocalDayString();
+  try {
+    const raw = window.localStorage.getItem(DAILY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DailyUsage>;
+      if (parsed.day === today && typeof parsed.count === 'number' && Number.isFinite(parsed.count)) {
+        return Math.max(0, Math.round(parsed.count));
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 0;
+}
+
+function incrementDailyWordleUsage(): number {
+  const today = getLocalDayString();
+  const nextCount = readDailyWordleUsage() + 1;
+  const payload: DailyUsage = { day: today, count: nextCount };
+  try {
+    window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
+  return nextCount;
+}
+
 export function WordleGame({
   lexiconMode,
   onChangeLexiconMode,
   enableDialectMode = true,
+  dailyLimit = 3,
   muted,
   onToggleMute,
   onBackToMenu,
 }: WordleGameProps) {
   const recentTargetsRef = useRef<string[]>([]);
-  const [target, setTarget] = useState<string>(() => pickSixLetterTarget(lexiconMode, []));
+  const [target, setTarget] = useState<string>(() => pickFiveLetterTarget(lexiconMode, []));
   const [rows, setRows] = useState<WordleRow[]>([]);
-  const [currentGuess, setCurrentGuess] = useState<string>('');
+  const [currentTokens, setCurrentTokens] = useState<string[]>([]);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
   const [message, setMessage] = useState<string | null>(null);
   const [shakeActiveRow, setShakeActiveRow] = useState(false);
   const [stats, setStats] = useState<WordleStats>(() => readWordleStats());
+  const [dailyUsed, setDailyUsed] = useState<number>(() => readDailyWordleUsage());
 
-  const startFreshWord = useCallback((mode: LexiconMode) => {
-    const next = pickSixLetterTarget(mode, recentTargetsRef.current);
-    recentTargetsRef.current = [next, ...recentTargetsRef.current.slice(0, 18)];
-    setTarget(next);
-    setRows([]);
-    setCurrentGuess('');
-    setStatus('playing');
-    setMessage(null);
-    setShakeActiveRow(false);
+  const normalizedDailyLimit = Math.max(0, Math.min(50, Math.round(dailyLimit)));
+  const hasDailyLimit = normalizedDailyLimit > 0;
+  const isLimitReached = hasDailyLimit && dailyUsed >= normalizedDailyLimit;
+  const isLockedBeforeStart = status === 'playing' && isLimitReached;
+
+  // Keep daily counter fresh across midnight rollover or tab refocus
+  useEffect(() => {
+    const syncDaily = () => {
+      setDailyUsed(readDailyWordleUsage());
+    };
+    window.addEventListener('focus', syncDaily);
+    const interval = window.setInterval(syncDaily, 60_000);
+    return () => {
+      window.removeEventListener('focus', syncDaily);
+      window.clearInterval(interval);
+    };
   }, []);
 
-  // Restart puzzle automatically when switching lexicon mode
+  const targetTokens = useMemo(
+    () => tokenizeHungarianGraphemes(target).map((t) => t.toLocaleUpperCase('hu-HU')),
+    [target],
+  );
+
+  const startFreshWord = useCallback(
+    (mode: LexiconMode) => {
+      const latestUsed = readDailyWordleUsage();
+      setDailyUsed(latestUsed);
+      if (hasDailyLimit && latestUsed >= normalizedDailyLimit) {
+        setMessage(`Elérted a mai ${normalizedDailyLimit}/${normalizedDailyLimit} Szókitaláló limitet. Gyere vissza holnap!`);
+        return;
+      }
+      const next = pickFiveLetterTarget(mode, recentTargetsRef.current);
+      recentTargetsRef.current = [next, ...recentTargetsRef.current.slice(0, 18)];
+      setTarget(next);
+      setRows([]);
+      setCurrentTokens([]);
+      setStatus('playing');
+      setMessage(null);
+      setShakeActiveRow(false);
+    },
+    [hasDailyLimit, normalizedDailyLimit],
+  );
+
+  // Restart puzzle automatically when switching lexicon mode (only if under daily limit)
   const prevModeRef = useRef<LexiconMode>(lexiconMode);
   useEffect(() => {
     if (prevModeRef.current !== lexiconMode) {
@@ -130,71 +207,87 @@ export function WordleGame({
   const letterStates = useMemo(() => {
     const map = new Map<string, WordleLetterState>();
     for (const row of rows) {
-      const chars = Array.from(row.guess.toLocaleUpperCase('hu-HU'));
-      chars.forEach((ch, idx) => {
+      row.tokens.forEach((tk, idx) => {
         const st = row.states[idx];
-        const prev = map.get(ch);
+        const prev = map.get(tk);
         if (!prev || STATE_PRIORITY[st] > STATE_PRIORITY[prev]) {
-          map.set(ch, st);
+          map.set(tk, st);
         }
       });
     }
     return map;
   }, [rows]);
 
-  const handleLetter = useCallback(
-    (char: string) => {
-      if (status !== 'playing') return;
-      const upper = char.toLocaleUpperCase('hu-HU');
-      if (!VALID_HU_LETTER.test(upper)) return;
-      setCurrentGuess((prev) => {
-        const arr = Array.from(prev);
-        if (arr.length >= WORD_LENGTH) return prev;
+  // Explicit token press from the on-screen keyboard (never auto-merges two separate clicks)
+  const handleOnScreenToken = useCallback(
+    (token: string) => {
+      if (status !== 'playing' || isLimitReached) return;
+      const upper = token.toLocaleUpperCase('hu-HU');
+      if (!MULTI_KEY_SET.has(upper) && !VALID_HU_LETTER.test(upper)) return;
+      setCurrentTokens((prev) => {
+        if (prev.length >= WORD_LENGTH) return prev;
         soundEngine.playTileSelect();
-        return prev + upper;
+        return [...prev, upper];
       });
       setMessage(null);
     },
-    [status],
+    [isLimitReached, status],
+  );
+
+  // Physical keyboard press (auto-merges S+Z -> SZ, D+Z+S -> DZS, etc.)
+  const handlePhysicalChar = useCallback(
+    (char: string) => {
+      if (status !== 'playing' || isLimitReached) return;
+      const upper = char.toLocaleUpperCase('hu-HU');
+      if (!VALID_HU_LETTER.test(upper)) return;
+      setCurrentTokens((prev) => {
+        const next = appendPhysicalKeyToTokens(prev, upper, WORD_LENGTH);
+        if (next === prev) return prev;
+        soundEngine.playTileSelect();
+        return next;
+      });
+      setMessage(null);
+    },
+    [isLimitReached, status],
   );
 
   const handleBackspace = useCallback(() => {
-    if (status !== 'playing') return;
-    setCurrentGuess((prev) => {
-      const arr = Array.from(prev);
-      if (arr.length === 0) return prev;
+    if (status !== 'playing' || isLimitReached) return;
+    setCurrentTokens((prev) => {
+      if (prev.length === 0) return prev;
       soundEngine.playTileRemove();
-      return arr.slice(0, -1).join('');
+      return prev.slice(0, -1);
     });
     setMessage(null);
-  }, [status]);
+  }, [isLimitReached, status]);
 
   const handleSubmit = useCallback(() => {
-    if (status !== 'playing') return;
-    const chars = Array.from(currentGuess);
-    if (chars.length < WORD_LENGTH) {
+    if (status !== 'playing' || isLimitReached) return;
+    if (currentTokens.length < WORD_LENGTH) {
       soundEngine.playWordRejected();
-      triggerRowShake('Mind a 6 betűt add meg a beküldéshez.');
+      triggerRowShake('Mind az 5 betűt add meg a beküldéshez.');
       return;
     }
 
-    const normalized = currentGuess.toLocaleLowerCase('hu-HU');
-    if (rows.some((r) => r.guess.toLocaleLowerCase('hu-HU') === normalized)) {
+    const normalizedWord = currentTokens.join('').toLocaleLowerCase('hu-HU');
+    if (rows.some((r) => r.tokens.join('').toLocaleLowerCase('hu-HU') === normalizedWord)) {
       soundEngine.playWordRejected();
       triggerRowShake('Ezt a szót már tippelted ebben a körben.');
       return;
     }
 
-    if (!isValidSixLetterGuess(normalized, lexiconMode)) {
+    if (!isValidFiveLetterGuess(currentTokens, lexiconMode)) {
       soundEngine.playWordRejected();
-      triggerRowShake(`A(z) „${currentGuess}” nem szerepel a 6 betűs magyar szótárban.`);
+      triggerRowShake(
+        `A(z) „${currentTokens.join('')}” nem szerepel az 5 betűs magyar szótárban.`,
+      );
       return;
     }
 
-    const states = evaluateWordleGuess(normalized, target);
-    const nextRows: WordleRow[] = [...rows, { guess: currentGuess, states }];
+    const states = evaluateWordleTokens(currentTokens, targetTokens);
+    const nextRows: WordleRow[] = [...rows, { tokens: currentTokens, states }];
     setRows(nextRows);
-    setCurrentGuess('');
+    setCurrentTokens([]);
     setMessage(null);
 
     const won = states.every((s) => s === 'correct');
@@ -202,6 +295,7 @@ export function WordleGame({
       soundEngine.playWordAccepted(8);
       setStatus('won');
       setStats(recordWordleStats(true));
+      setDailyUsed(incrementDailyWordleUsage());
       return;
     }
 
@@ -209,11 +303,12 @@ export function WordleGame({
       soundEngine.playRoundEnd();
       setStatus('lost');
       setStats(recordWordleStats(false));
+      setDailyUsed(incrementDailyWordleUsage());
       return;
     }
 
     soundEngine.playWordAccepted(4);
-  }, [currentGuess, lexiconMode, rows, status, target, triggerRowShake]);
+  }, [currentTokens, isLimitReached, lexiconMode, rows, status, targetTokens, triggerRowShake]);
 
   // Physical Hungarian keyboard support
   useEffect(() => {
@@ -225,12 +320,15 @@ export function WordleGame({
       if (e.key === 'Enter') {
         e.preventDefault();
         if (status !== 'playing') {
-          startFreshWord(lexiconMode);
-        } else {
+          if (!isLimitReached) {
+            startFreshWord(lexiconMode);
+          }
+        } else if (!isLimitReached) {
           handleSubmit();
         }
         return;
       }
+      if (isLimitReached) return;
       if (e.key === 'Backspace') {
         e.preventDefault();
         handleBackspace();
@@ -240,17 +338,24 @@ export function WordleGame({
         const upper = e.key.toLocaleUpperCase('hu-HU');
         if (VALID_HU_LETTER.test(upper)) {
           e.preventDefault();
-          handleLetter(upper);
+          handlePhysicalChar(upper);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleBackspace, handleLetter, handleSubmit, lexiconMode, startFreshWord, status]);
+  }, [
+    handleBackspace,
+    handlePhysicalChar,
+    handleSubmit,
+    isLimitReached,
+    lexiconMode,
+    startFreshWord,
+    status,
+  ]);
 
   const targetUpper = target.toLocaleUpperCase('hu-HU');
   const dialectInfo = useMemo(() => getDialectEntry(target), [target]);
-  const currentChars = Array.from(currentGuess);
 
   return (
     <main className="max-w-3xl mx-auto px-3 py-3 sm:px-6 sm:py-8 space-y-4 sm:space-y-6">
@@ -258,11 +363,22 @@ export function WordleGame({
       <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl px-4 py-3 sm:px-6 sm:py-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2 text-xs text-[#6E655B]">
-              <span>6 betűs Szókitaláló</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E655B]">
+              <span>5 betűs Szókitaláló</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums text-[#2E2A25] font-medium">
                 {rows.length}/{MAX_ATTEMPTS} kör
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                Mai:{' '}
+                <strong
+                  className={
+                    isLimitReached ? 'text-[#A6755D]' : 'text-[#2E2A25]'
+                  }
+                >
+                  {hasDailyLimit ? `${dailyUsed}/${normalizedDailyLimit}` : `${dailyUsed} (korlátlan)`}
+                </strong>
               </span>
               {stats.played > 0 && (
                 <>
@@ -274,7 +390,7 @@ export function WordleGame({
               )}
             </div>
             <h1 className="font-display text-lg sm:text-2xl font-semibold text-[#2E2A25]">
-              {lexiconMode === 'dialect' ? 'Tájszó-kitaláló (6 betű)' : 'Találd ki a 6 betűs szót'}
+              {lexiconMode === 'dialect' ? 'Tájszó-kitaláló (5 betű)' : 'Találd ki az 5 betűs szót'}
             </h1>
           </div>
 
@@ -290,7 +406,13 @@ export function WordleGame({
             <button
               type="button"
               onClick={() => startFreshWord(lexiconMode)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={isLimitReached}
+              title={
+                isLimitReached
+                  ? `Elérted a mai ${normalizedDailyLimit}/${normalizedDailyLimit} Szókitaláló limitet.`
+                  : 'Új 5 betűs szó indítása'
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCw className="w-3.5 h-3.5" />
               <span>Új szó</span>
@@ -365,33 +487,66 @@ export function WordleGame({
         </div>
       </section>
 
-      {/* Main Board & Keyboard */}
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-3.5 sm:p-6 space-y-4">
-        {/* 6x6 Grid */}
+      {/* Main Board & Keyboard OR Daily Limit Reached Card */}
+      {isLockedBeforeStart ? (
+        <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 sm:p-10 text-center space-y-4">
+          <p className="text-xs font-medium text-[#A6755D] tabular-nums">
+            Mai körök: {dailyUsed}/{normalizedDailyLimit}
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
+            Mai Szókitaláló limit elérve
+          </h2>
+          <p className="text-sm text-[#6E655B] max-w-md mx-auto leading-relaxed">
+            Ma már lejátszottad mind a(z) {normalizedDailyLimit} engedélyezett 5 betűs kört. Gyere
+            vissza holnap éjfél után, addig próbáld ki a Szókirakót vagy a Szótengert!
+          </p>
+          {stats.played > 0 && (
+            <p className="text-xs text-[#6E655B] tabular-nums">
+              Összes játék: <strong className="text-[#2E2A25]">{stats.played}</strong> · Siker:{' '}
+              <strong className="text-[#2E2A25]">
+                {Math.round((stats.won / stats.played) * 100)}%
+              </strong>{' '}
+              · Legjobb sorozat: <strong className="text-[#2E2A25]">{stats.maxStreak}</strong>
+            </p>
+          )}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={onBackToMenu}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Vissza a főoldalra
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-3.5 sm:p-6 space-y-4">
+          {/* 6x5 Grid */}
         <div
-          className="grid grid-rows-6 gap-1.5 sm:gap-2 max-w-[368px] mx-auto"
+          className="grid grid-rows-6 gap-1.5 sm:gap-2 max-w-[330px] mx-auto"
           role="grid"
-          aria-label="6 betűs szókitaláló tábla"
+          aria-label="5 betűs szókitaláló tábla"
         >
           {Array.from({ length: MAX_ATTEMPTS }).map((_, rowIdx) => {
             const submittedRow = rows[rowIdx];
             const isActiveRow = status === 'playing' && rowIdx === rows.length;
-            const rowChars = submittedRow
-              ? Array.from(submittedRow.guess.toLocaleUpperCase('hu-HU'))
+            const rowTokens = submittedRow
+              ? submittedRow.tokens
               : isActiveRow
-                ? currentChars
+                ? currentTokens
                 : [];
 
             return (
               <div
                 key={rowIdx}
                 role="row"
-                className={`grid grid-cols-6 gap-1.5 sm:gap-2 ${
+                className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${
                   isActiveRow && shakeActiveRow ? 'animate-gentle-shake' : ''
                 }`}
               >
                 {Array.from({ length: WORD_LENGTH }).map((__, colIdx) => {
-                  const char = rowChars[colIdx] ?? '';
+                  const token = rowTokens[colIdx] ?? '';
                   const cellState = submittedRow?.states[colIdx];
 
                   let tileClasses =
@@ -402,18 +557,25 @@ export function WordleGame({
                     tileClasses = 'bg-[#A6755D] border-[#8D614B] text-[#FCFBF8]';
                   } else if (cellState === 'absent') {
                     tileClasses = 'bg-[#DDD4C6] border-[#CEC3B2] text-[#6E655B]';
-                  } else if (char) {
+                  } else if (token) {
                     tileClasses =
                       'bg-[#FCFBF8] border-[#5D7357]/70 text-[#2E2A25] animate-tile-pop';
                   }
+
+                  const fontSizeClass =
+                    token.length >= 3
+                      ? 'text-base sm:text-lg tracking-tight'
+                      : token.length === 2
+                        ? 'text-lg sm:text-xl tracking-tight'
+                        : 'text-xl sm:text-2xl';
 
                   return (
                     <div
                       key={colIdx}
                       role="gridcell"
                       aria-label={
-                        char
-                          ? `${char}${
+                        token
+                          ? `${token}${
                               cellState === 'correct'
                                 ? ' – jó helyen'
                                 : cellState === 'present'
@@ -424,9 +586,9 @@ export function WordleGame({
                             }`
                           : 'üres mező'
                       }
-                      className={`relative aspect-square min-h-[44px] rounded-lg border-2 flex items-center justify-center font-display text-xl sm:text-2xl font-bold select-none transition-colors ${tileClasses}`}
+                      className={`relative aspect-square min-h-[48px] rounded-lg border-2 flex items-center justify-center font-display font-bold select-none transition-colors ${fontSizeClass} ${tileClasses}`}
                     >
-                      <span>{char}</span>
+                      <span className="leading-none">{token}</span>
                       {cellState === 'correct' && (
                         <Check
                           className="w-2.5 h-2.5 sm:w-3 sm:h-3 absolute top-1 right-1 text-[#FCFBF8]/90 stroke-[3]"
@@ -448,14 +610,15 @@ export function WordleGame({
         </div>
 
         {/* Status / Feedback line */}
-        <div className="min-h-[24px] flex items-center justify-center text-center">
+        <div className="min-h-[24px] flex items-center justify-center text-center px-2">
           {message ? (
             <p className="text-xs sm:text-sm font-medium text-[#A6755D]">{message}</p>
           ) : status === 'playing' ? (
             <p className="text-xs text-[#6E655B]">
+              A <strong>CS, DZ, DZS, GY, LY, NY, SZ, TY, ZS</strong> egy-egy betűnek számít
               {lexiconMode === 'dialect'
-                ? 'A keresett szó hiteles magyar tájszó — tippelni köznyelvi 6 betűs szavakkal is ér.'
-                : 'Tippelj egy 6 betűs magyar szót! A színek és sarokjelek mutatják a találatokat.'}
+                ? ' · tippelni köznyelvi szavakkal is ér.'
+                : '.'}
             </p>
           ) : null}
         </div>
@@ -469,7 +632,6 @@ export function WordleGame({
                 : 'bg-[#F3E9E2]/70 border-[#A6755D]/40'
             }`}
           >
-            {/* Subtle, playfully hidden 4-point winter star accent on victory */}
             {status === 'won' && (
               <svg
                 viewBox="0 0 36 36"
@@ -492,6 +654,9 @@ export function WordleGame({
               </p>
               <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#2E2A25]">
                 A megfejtés: <span className="tracking-wider text-[#465941]">{targetUpper}</span>
+                <span className="ml-2 text-xs font-sans font-normal text-[#6E655B]">
+                  ({targetTokens.join(' · ')})
+                </span>
               </h2>
             </div>
 
@@ -513,20 +678,26 @@ export function WordleGame({
                 </strong>{' '}
                 · Legjobb sorozat: <strong className="text-[#2E2A25]">{stats.maxStreak}</strong>
               </div>
-              <button
-                type="button"
-                onClick={() => startFreshWord(lexiconMode)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCw className="w-4 h-4" />
-                Új 6 betűs szó
-              </button>
+              {isLimitReached ? (
+                <p className="text-xs font-medium text-[#A6755D]">
+                  Elérted a mai {normalizedDailyLimit}/{normalizedDailyLimit} Szókitaláló limitet. Gyere vissza holnap!
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startFreshWord(lexiconMode)}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCw className="w-4 h-4" />
+                  Új 5 betűs szó
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {/* Full Hungarian On-Screen Keyboard */}
-        <div className="space-y-1.5 pt-1 select-none" aria-label="Magyar billentyűzet">
+        {/* Full Hungarian On-Screen Keyboard including CS, DZ, DZS, GY, LY, NY, SZ, TY, ZS */}
+        <div className="space-y-1.5 pt-1 select-none" aria-label="Magyar billentyűzet összetett betűkkel">
           {KEYBOARD_ROWS.map((row, rowIndex) => (
             <div key={rowIndex} className="flex items-center justify-center gap-1 sm:gap-1.5">
               {row.map((keyVal) => {
@@ -536,8 +707,8 @@ export function WordleGame({
                       key="ENTER"
                       type="button"
                       onClick={handleSubmit}
-                      disabled={status !== 'playing' || currentChars.length < WORD_LENGTH}
-                      className="px-2.5 sm:px-4 h-[44px] sm:h-[48px] text-[11px] sm:text-xs font-semibold text-[#FCFBF8] bg-[#5D7357] hover:bg-[#465941] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
+                      disabled={status !== 'playing' || isLimitReached || currentTokens.length < WORD_LENGTH}
+                      className="px-2.5 sm:px-4 h-[42px] sm:h-[46px] text-[11px] sm:text-xs font-semibold text-[#FCFBF8] bg-[#5D7357] hover:bg-[#465941] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
                     >
                       Beküld
                     </button>
@@ -549,18 +720,20 @@ export function WordleGame({
                       key="BACK"
                       type="button"
                       onClick={handleBackspace}
-                      disabled={status !== 'playing' || currentChars.length === 0}
+                      disabled={status !== 'playing' || isLimitReached || currentTokens.length === 0}
                       aria-label="Utolsó betű törlése"
-                      className="px-2.5 sm:px-3.5 h-[44px] sm:h-[48px] inline-flex items-center justify-center text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] hover:bg-[#E7E0D3] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors shrink-0 cursor-pointer touch-manipulation"
+                      className="px-2.5 sm:px-3.5 h-[42px] sm:h-[46px] inline-flex items-center justify-center text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] hover:bg-[#E7E0D3] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors shrink-0 cursor-pointer touch-manipulation"
                     >
                       <Delete className="w-4 h-4" />
                     </button>
                   );
                 }
 
+                const isMulti = keyVal.length > 1;
                 const state = letterStates.get(keyVal);
-                let keyClasses =
-                  'bg-[#EFEAE0] border-[#DDD4C6] text-[#2E2A25] hover:bg-[#E7E0D3]';
+                let keyClasses = isMulti
+                  ? 'bg-[#E8E1D4] border-[#C9BEAB] text-[#2E2A25] hover:bg-[#DFD6C5]'
+                  : 'bg-[#EFEAE0] border-[#DDD4C6] text-[#2E2A25] hover:bg-[#E7E0D3]';
                 if (state === 'correct') {
                   keyClasses = 'bg-[#5D7357] border-[#465941] text-[#FCFBF8]';
                 } else if (state === 'present') {
@@ -573,9 +746,13 @@ export function WordleGame({
                   <button
                     key={keyVal}
                     type="button"
-                    disabled={status !== 'playing'}
-                    onClick={() => handleLetter(keyVal)}
-                    className={`flex-1 max-w-[44px] h-[44px] sm:h-[48px] rounded-lg border text-sm sm:text-base font-semibold flex items-center justify-center active:scale-95 transition-all cursor-pointer touch-manipulation disabled:cursor-default ${keyClasses}`}
+                    disabled={status !== 'playing' || isLimitReached}
+                    onClick={() => handleOnScreenToken(keyVal)}
+                    className={`flex-1 ${
+                      isMulti
+                        ? 'max-w-[56px] text-[11px] sm:text-xs font-bold tracking-tight'
+                        : 'max-w-[44px] text-sm sm:text-base font-semibold'
+                    } h-[42px] sm:h-[46px] rounded-lg border flex items-center justify-center active:scale-95 transition-all cursor-pointer touch-manipulation disabled:cursor-default ${keyClasses}`}
                   >
                     {keyVal}
                   </button>
@@ -584,7 +761,8 @@ export function WordleGame({
             </div>
           ))}
         </div>
-      </section>
+        </section>
+      )}
     </main>
   );
 }

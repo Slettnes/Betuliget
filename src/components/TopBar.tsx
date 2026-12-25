@@ -12,9 +12,10 @@ interface TopBarProps {
   effectsEnabled: boolean;
   enableWordBuilder: boolean;
   enableWordle: boolean;
+  enableWordSea: boolean;
   leaderboardLimit: number;
   onNavigate: (
-    target: 'TITLE_MENU' | 'WORDLE' | 'LEADERBOARD' | 'RULES' | 'ACCOUNT' | 'ADMIN',
+    target: 'TITLE_MENU' | 'WORDLE' | 'WORD_SEA' | 'LEADERBOARD' | 'RULES' | 'ACCOUNT' | 'ADMIN',
   ) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
 }
@@ -29,6 +30,7 @@ export function TopBar({
   effectsEnabled,
   enableWordBuilder,
   enableWordle,
+  enableWordSea,
   leaderboardLimit,
   onNavigate,
   onOpenAuth,
@@ -38,7 +40,7 @@ export function TopBar({
     screen === 'PLAYING' ||
     screen === 'ROUND_SUMMARY' ||
     screen === 'REWARD_WORLD';
-  const isActiveGame = screen === 'PLAYING' || screen === 'WORDLE';
+  const isActiveGame = screen === 'PLAYING' || screen === 'WORDLE' || screen === 'WORD_SEA';
   const shownName = displayName || user?.displayName || user?.email?.split('@')[0] || 'Fiókom';
 
   return (
@@ -159,6 +161,19 @@ export function TopBar({
               }`}
             >
               Szókitaláló
+            </button>
+          )}
+          {enableWordSea && (
+            <button
+              type="button"
+              onClick={() => onNavigate('WORD_SEA')}
+              className={`flex-1 md:flex-none py-1.5 md:py-1 text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 min-h-[36px] ${
+                screen === 'WORD_SEA'
+                  ? 'text-[#2E2A25] border-[#5D7357]'
+                  : 'border-transparent hover:text-[#2E2A25]'
+              }`}
+            >
+              Szótenger
             </button>
           )}
           <button

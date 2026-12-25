@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Grid3X3, Play, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Compass, Grid3X3, Play, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { LexiconMode, SeasonTheme, UserProfile } from '../types/game';
 import heroMeadowImg from '../assets/images/betuliget_hero_meadow_1797589399083.jpg';
@@ -17,12 +17,14 @@ interface TitleViewProps {
   leaderboardLimit: number;
   enableWordBuilder: boolean;
   enableWordle: boolean;
+  enableWordSea: boolean;
   enableDialectMode: boolean;
   enableOvertime: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onStartGame: () => void;
   onStartWordle: () => void;
+  onStartWordSea: () => void;
   onOpenLeaderboard: () => void;
   onSignIn: () => void;
 }
@@ -46,12 +48,14 @@ export function TitleView({
   leaderboardLimit,
   enableWordBuilder,
   enableWordle,
+  enableWordSea,
   enableDialectMode,
   enableOvertime,
   muted,
   onToggleMute,
   onStartGame,
   onStartWordle,
+  onStartWordSea,
   onOpenLeaderboard,
   onSignIn,
 }: TitleViewProps) {
@@ -183,7 +187,7 @@ export function TitleView({
                   </p>
                 )}
                 <p className="text-xs font-medium tracking-wide text-[#6E655B]">
-                  {roundSeconds} mp-es magyar szókirakó · 6 betűs szókitaláló
+                  Szókirakó ({roundSeconds} mp) · Szókitaláló (5 betű) · Szótenger (7×7)
                 </p>
               </div>
               <button
@@ -202,9 +206,9 @@ export function TitleView({
             </h1>
 
             <p className="text-sm sm:text-base leading-relaxed text-[#6E655B] max-w-[60ch]">
-              Minden körben nyolc kevert betűből {roundSeconds} másodperc alatt kereshetsz értelmes
-              magyar szavakat (a Magyar Értelmező Kéziszótár szókincsével), vagy kipróbálhatod a 6
-              betűs Szókitalálót{enableDialectMode ? ' — akár csak magyar tájszavakkal is' : ''}.
+              Három játékmód vár: {roundSeconds} mp-es 8 betűs Szókirakó, 5 betűs Szókitaláló
+              (kettős mássalhangzókkal) és a 7×7-es, 8 irányú Szótenger
+              {enableDialectMode ? ' — akár magyar tájszavakkal is' : ''}.
             </p>
           </div>
 
@@ -216,7 +220,7 @@ export function TitleView({
                   <span className="block text-xs font-medium text-[#2E2A25]">Szótár mód</span>
                   <span className="block text-[11px] text-[#6E655B]">
                     {effectiveMode === 'dialect'
-                      ? 'Mindkét játékban csak tájszavak — jelentésmagyarázattal a végén'
+                      ? 'Mindhárom játékban csak tájszavak — jelentésmagyarázattal a végén'
                       : `Teljes köznyelvi (ÉKsz.) szókincs, hivatalos Top ${leaderboardLimit} toplistával`}
                   </span>
                 </div>
@@ -296,7 +300,18 @@ export function TitleView({
                   className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[48px]"
                 >
                   <Grid3X3 className="w-4 h-4 text-[#5D7357]" />
-                  6 betűs Szókitaláló
+                  5 betűs Szókitaláló
+                </button>
+              )}
+
+              {enableWordSea && (
+                <button
+                  type="button"
+                  onClick={onStartWordSea}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[48px]"
+                >
+                  <Compass className="w-4 h-4 text-[#5D7357]" />
+                  Szótenger (7×7)
                 </button>
               )}
 
@@ -354,8 +369,9 @@ export function TitleView({
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E2A25]/82 via-[#2E2A25]/35 to-transparent p-4 sm:p-6">
             <p className="text-xs text-[#F7F4EE]/95 font-medium">
               {roundSeconds} mp-es szókirakó
-              {enableOvertime ? ' · Versenyen kívüli töprengés' : ''}
-              {enableWordle ? ' · 6 betűs Szókitaláló' : ''}
+              {enableOvertime ? ' · Ráadás töprengés' : ''}
+              {enableWordle ? ' · 5 betűs Szókitaláló' : ''}
+              {enableWordSea ? ' · 7×7-es Szótenger' : ''}
               {enableDialectMode ? ' · Tájszavak' : ''}
             </p>
           </div>
@@ -377,11 +393,12 @@ export function TitleView({
 
         <article className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-6 space-y-2">
           <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
-            6 betűs Szókitaláló és tájszavak
+            5 betűs Szókitaláló és tájszavak
           </h2>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Hat tippből találd ki a rejtett 6 betűs magyar szót! Ha Tájszavak módban játszol, a kör
-            végén minden tájszó köznyelvi jelentését és tájegységét is megmutatjuk.
+            Hat tippből találd ki a rejtett 5 betűs magyar szót (a kettős betűk és a DZS egy
+            mezőnek számítanak)! Tájszavak módban a kör végén a jelentést és a tájegységet is
+            megmutatjuk.
           </p>
         </article>
 

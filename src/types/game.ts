@@ -2,6 +2,7 @@ export type GameScreen =
   | 'TITLE_MENU'
   | 'PLAYING'
   | 'WORDLE'
+  | 'WORD_SEA'
   | 'ROUND_SUMMARY'
   | 'REWARD_WORLD'
   | 'LEADERBOARD'
@@ -22,8 +23,10 @@ export interface AppSettings {
   leaderboardLimit: number;
   enableWordBuilder: boolean;
   enableWordle: boolean;
+  enableWordSea: boolean;
   enableDialectMode: boolean;
   enableOvertime: boolean;
+  wordleDailyLimit: number;
   maintenanceMode: boolean;
   announcementEnabled: boolean;
   announcementText: string;
@@ -36,8 +39,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   leaderboardLimit: 10,
   enableWordBuilder: true,
   enableWordle: true,
+  enableWordSea: true,
   enableDialectMode: true,
   enableOvertime: true,
+  wordleDailyLimit: 3,
   maintenanceMode: false,
   announcementEnabled: false,
   announcementText: '',
@@ -116,4 +121,36 @@ export interface WorldPromptData {
   hungarianThemeTitle: string;
   hungarianDescription: string;
   worldPrompt: string;
+}
+
+export type WordSeaDirection = 'horizontal' | 'vertical' | 'diagonal';
+
+export interface WordSeaCell {
+  row: number;
+  col: number;
+}
+
+export interface WordSeaTargetWord {
+  word: string;
+  cells: WordSeaCell[];
+  direction: WordSeaDirection;
+  reversed: boolean;
+  score: number;
+}
+
+export interface WordSeaPuzzle {
+  grid: string[][];
+  words: WordSeaTargetWord[];
+  lexiconMode: LexiconMode;
+}
+
+export interface WordSeaLeaderboardEntry {
+  id: string;
+  uid: string;
+  displayName: string;
+  score: number;
+  wordsCount: number;
+  longestWord: string;
+  lexiconMode: LexiconMode;
+  createdAtMs: number;
 }

@@ -290,7 +290,7 @@ export function AccountView({
 
         <div className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-6 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#2E2A25]">
-            6 betűs Szókitaláló
+            5 betűs Szókitaláló
           </h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm tabular-nums">
             <div>

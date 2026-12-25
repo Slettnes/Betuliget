@@ -155,8 +155,10 @@ service cloud.firestore {
           'leaderboardLimit',
           'enableWordBuilder',
           'enableWordle',
+          'enableWordSea',
           'enableDialectMode',
           'enableOvertime',
+          'wordleDailyLimit',
           'maintenanceMode',
           'announcementEnabled',
           'announcementText',
@@ -170,8 +172,10 @@ service cloud.firestore {
           'leaderboardLimit',
           'enableWordBuilder',
           'enableWordle',
+          'enableWordSea',
           'enableDialectMode',
           'enableOvertime',
+          'wordleDailyLimit',
           'maintenanceMode',
           'announcementEnabled',
           'announcementText',
@@ -189,8 +193,12 @@ service cloud.firestore {
         && data.leaderboardLimit <= 10
         && data.enableWordBuilder is bool
         && data.enableWordle is bool
+        && data.enableWordSea is bool
         && data.enableDialectMode is bool
         && data.enableOvertime is bool
+        && data.wordleDailyLimit is int
+        && data.wordleDailyLimit >= 0
+        && data.wordleDailyLimit <= 50
         && data.maintenanceMode is bool
         && data.announcementEnabled is bool
         && data.announcementText is string
@@ -200,6 +208,48 @@ service cloud.firestore {
         && data.updatedByUid.size() <= 128
         && data.updatedByUid == request.auth.uid
         && data.updatedAt is timestamp;
+    }
+
+    function isValidWordSeaLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'score',
+          'wordsCount',
+          'longestWord',
+          'lexiconMode',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'score',
+          'wordsCount',
+          'longestWord',
+          'lexiconMode',
+          'createdAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.score is int
+        && data.score >= 1
+        && data.score <= 25000
+        && data.wordsCount is int
+        && data.wordsCount >= 1
+        && data.wordsCount <= 200
+        && data.longestWord is string
+        && data.longestWord.size() >= 3
+        && data.longestWord.size() <= 7
+        && data.longestWord.matches('^[a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]+$')
+        && data.lexiconMode is string
+        && data.lexiconMode in ['standard', 'dialect']
+        && data.createdAt is timestamp;
     }
 
     function isValidAdminEmail(data, emailKey) {
@@ -311,6 +361,47 @@ service cloud.firestore {
         && (existing().uid == request.auth.uid || isAdmin());
     }
 
+    match /wordsea_leaderboard/{entryId} {
+      allow get: if isValidId(entryId)
+        && existing().score is int
+        && existing().score >= 1
+        && existing().score <= 25000;
+      allow list: if (
+          request.query.limit <= 10
+          && existing().score >= 1
+          && existing().score <= 25000
+        )
+        || (
+          isSignedIn()
+          && existing().uid == request.auth.uid
+          && request.query.limit <= 50
+        )
+        || (
+          isAdmin()
+          && existing().score >= 1
+          && existing().score <= 25000
+          && request.query.limit <= 50
+        );
+      allow create: if isValidId(entryId)
+        && isSignedIn()
+        && isValidWordSeaLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(entryId)
+        && isSignedIn()
+        && isValidWordSeaLeaderboardEntry(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().score == existing().score
+        && incoming().wordsCount == existing().wordsCount
+        && incoming().longestWord == existing().longestWord
+        && incoming().lexiconMode == existing().lexiconMode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if isValidId(entryId)
+        && isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
     match /settings/{settingId} {
       allow get: if settingId == 'app';
       allow list: if false;
@@ -329,8 +420,10 @@ service cloud.firestore {
           'leaderboardLimit',
           'enableWordBuilder',
           'enableWordle',
+          'enableWordSea',
           'enableDialectMode',
           'enableOvertime',
+          'wordleDailyLimit',
           'maintenanceMode',
           'announcementEnabled',
           'announcementText',

@@ -13,6 +13,7 @@ import { RulesView } from './components/RulesView';
 import { SeasonalBackdrop } from './components/SeasonalOverlay';
 import { TitleView } from './components/TitleView';
 import { TopBar } from './components/TopBar';
+import { WordSeaGame } from './components/WordSeaGame';
 import { WordleGame } from './components/WordleGame';
 import { generateRoundPuzzle } from './data/hungarianLexicon';
 import {
@@ -114,6 +115,7 @@ function BetuligetApp() {
   const [resetCode, setResetCode] = useState<string | null>(null);
   const [resetEmail, setResetEmail] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [leaderboardTab, setLeaderboardTab] = useState<'builder' | 'wordsea'>('builder');
 
   const recentAnchorsRef = useRef<{ standard: string[]; dialect: string[] }>({
     standard: [],
@@ -414,7 +416,7 @@ function BetuligetApp() {
   );
 
   // Strictly pause seasonal particle backdrop during active gameplay on ALL platforms
-  const isActiveGameplay = screen === 'PLAYING' || screen === 'WORDLE';
+  const isActiveGameplay = screen === 'PLAYING' || screen === 'WORDLE' || screen === 'WORD_SEA';
   const showAnnouncement =
     settings.announcementEnabled &&
     settings.announcementText.trim().length > 0 &&
@@ -445,6 +447,7 @@ function BetuligetApp() {
         effectsEnabled={settings.effectsEnabled}
         enableWordBuilder={settings.enableWordBuilder}
         enableWordle={settings.enableWordle}
+        enableWordSea={settings.enableWordSea}
         leaderboardLimit={settings.leaderboardLimit}
         onNavigate={(target) => navigateScreen(target)}
         onOpenAuth={openAuthModal}
@@ -523,13 +526,18 @@ function BetuligetApp() {
                 leaderboardLimit={settings.leaderboardLimit}
                 enableWordBuilder={settings.enableWordBuilder}
                 enableWordle={settings.enableWordle}
+                enableWordSea={settings.enableWordSea}
                 enableDialectMode={settings.enableDialectMode}
                 enableOvertime={settings.enableOvertime}
                 muted={muted}
                 onToggleMute={handleToggleMute}
                 onStartGame={() => startNewRound()}
                 onStartWordle={() => setScreen('WORDLE')}
-                onOpenLeaderboard={() => setScreen('LEADERBOARD')}
+                onStartWordSea={() => navigateScreen('WORD_SEA')}
+                onOpenLeaderboard={() => {
+                  setLeaderboardTab('builder');
+                  navigateScreen('LEADERBOARD');
+                }}
                 onSignIn={() => openAuthModal('login')}
               />
             )}
@@ -550,9 +558,28 @@ function BetuligetApp() {
                 lexiconMode={settings.enableDialectMode ? lexiconMode : 'standard'}
                 onChangeLexiconMode={setLexiconMode}
                 enableDialectMode={settings.enableDialectMode}
+                dailyLimit={settings.wordleDailyLimit}
                 muted={muted}
                 onToggleMute={handleToggleMute}
                 onBackToMenu={() => navigateScreen('TITLE_MENU')}
+              />
+            )}
+
+            {screen === 'WORD_SEA' && (
+              <WordSeaGame
+                lexiconMode={settings.enableDialectMode ? lexiconMode : 'standard'}
+                onChangeLexiconMode={setLexiconMode}
+                enableDialectMode={settings.enableDialectMode}
+                enableOvertime={settings.enableOvertime}
+                leaderboardLimit={settings.leaderboardLimit}
+                user={user}
+                muted={muted}
+                onToggleMute={handleToggleMute}
+                onBackToMenu={() => navigateScreen('TITLE_MENU')}
+                onOpenWordSeaLeaderboard={() => {
+                  setLeaderboardTab('wordsea');
+                  navigateScreen('LEADERBOARD');
+                }}
               />
             )}
 
@@ -566,7 +593,10 @@ function BetuligetApp() {
                 savingResult={savingResult}
                 saveMessage={saveMessage}
                 onPlayAgain={() => startNewRound()}
-                onOpenLeaderboard={() => setScreen('LEADERBOARD')}
+                onOpenLeaderboard={() => {
+                  setLeaderboardTab('builder');
+                  navigateScreen('LEADERBOARD');
+                }}
                 onEnterRewardWorld={(promptData) => {
                   setActiveWorldPrompt(promptData);
                   setScreen('REWARD_WORLD');
@@ -589,7 +619,9 @@ function BetuligetApp() {
                 currentUserUid={user?.uid ?? null}
                 maxLimit={settings.leaderboardLimit}
                 roundSeconds={settings.roundSeconds}
+                initialTab={leaderboardTab}
                 onStartGame={() => startNewRound('standard')}
+                onStartWordSea={() => navigateScreen('WORD_SEA')}
               />
             )}
 
@@ -597,8 +629,12 @@ function BetuligetApp() {
               <RulesView
                 roundSeconds={settings.roundSeconds}
                 leaderboardLimit={settings.leaderboardLimit}
+                wordleDailyLimit={settings.wordleDailyLimit}
                 onStartGame={() => startNewRound()}
                 onStartWordle={() => setScreen('WORDLE')}
+                onStartWordSea={
+                  settings.enableWordSea ? () => navigateScreen('WORD_SEA') : undefined
+                }
               />
             )}
 
