@@ -12,6 +12,8 @@ import { LetterWheel } from './LetterWheel';
 
 interface GameBoardProps {
   puzzle: RoundPuzzle;
+  roundSeconds?: number;
+  enableOvertime?: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onFinishRound: (payload: RoundCompletionPayload) => void;
@@ -19,7 +21,7 @@ interface GameBoardProps {
 
 type RoundPhase = 'ACTIVE' | 'TIME_UP_PROMPT' | 'OVERTIME';
 
-const ROUND_SECONDS = 90;
+const DEFAULT_ROUND_SECONDS = 90;
 const INPUT_MODE_KEY = 'betuliget_input_mode';
 type InputMode = 'wheel' | 'rack';
 let serverValidatorDisabled = false;
@@ -39,11 +41,13 @@ function getInitialInputMode(): InputMode {
 
 export function GameBoard({
   puzzle,
+  roundSeconds = DEFAULT_ROUND_SECONDS,
+  enableOvertime = true,
   muted,
   onToggleMute,
   onFinishRound,
 }: GameBoardProps) {
-  const [timeLeft, setTimeLeft] = useState<number>(ROUND_SECONDS);
+  const [timeLeft, setTimeLeft] = useState<number>(roundSeconds);
   const [phase, setPhase] = useState<RoundPhase>('ACTIVE');
   const [rackOrder, setRackOrder] = useState<LetterTile[]>(puzzle.tiles);
   const [trayTiles, setTrayTiles] = useState<LetterTile[]>([]);
@@ -76,7 +80,7 @@ export function GameBoard({
   solvedRef.current = solvedWords;
 
   useEffect(() => {
-    setTimeLeft(ROUND_SECONDS);
+    setTimeLeft(roundSeconds);
     setPhase('ACTIVE');
     setRackOrder(puzzle.tiles);
     setTrayTiles([]);
@@ -85,7 +89,7 @@ export function GameBoard({
     setCheckingWord(false);
     setFeedback(null);
     finishedRef.current = false;
-  }, [puzzle]);
+  }, [puzzle, roundSeconds]);
 
   const finishNow = useCallback(() => {
     if (finishedRef.current) return;
@@ -109,9 +113,9 @@ export function GameBoard({
     setComboCount(0);
     setFeedback({
       kind: 'info',
-      text: 'Versenyen kívüli gyakorlás — nyugodtan keresgélhetsz tovább, a 90 mp-es pontod már le van zárva.',
+      text: `Versenyen kívüli gyakorlás — nyugodtan keresgélhetsz tovább, a ${roundSeconds} mp-es pontod már le van zárva.`,
     });
-  }, []);
+  }, [roundSeconds]);
 
   useEffect(() => {
     if (phase !== 'ACTIVE') return;
@@ -121,8 +125,12 @@ export function GameBoard({
           window.clearInterval(id);
           window.setTimeout(() => {
             if (!finishedRef.current && phaseRef.current === 'ACTIVE') {
-              soundEngine.playRoundEnd();
-              setPhase('TIME_UP_PROMPT');
+              if (enableOvertime) {
+                soundEngine.playRoundEnd();
+                setPhase('TIME_UP_PROMPT');
+              } else {
+                finishNow();
+              }
             }
           }, 0);
           return 0;
@@ -131,7 +139,7 @@ export function GameBoard({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [phase]);
+  }, [enableOvertime, finishNow, phase]);
 
   const usedIds = useMemo(() => new Set(trayTiles.map((t) => t.id)), [trayTiles]);
   const availableRackTiles = useMemo(
@@ -1005,8 +1013,8 @@ export function GameBoard({
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-[#A6755D]">
                 {puzzle.lexiconMode === 'dialect'
-                  ? '90 másodperces tájszó-kör'
-                  : '90 másodperces versenykör'}
+                  ? `${roundSeconds} másodperces tájszó-kör`
+                  : `${roundSeconds} másodperces versenykör`}
               </p>
               <h2
                 id="time-up-heading"

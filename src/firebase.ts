@@ -1,10 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  EmailAuthProvider,
   GoogleAuthProvider,
   applyActionCode,
   confirmPasswordReset,
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -17,22 +21,36 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
   Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import type { LeaderboardEntry, UserProfile } from './types/game';
+import {
+  DEFAULT_APP_SETTINGS,
+  type AdminEmailRecord,
+  type AppSettings,
+  type LeaderboardEntry,
+  type SeasonTheme,
+  type UserProfile,
+} from './types/game';
+
+export const PRIMARY_ADMIN_EMAIL = 'stafi@stafi.hu';
+const EMAIL_PATTERN = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/;
+const VALID_THEMES: SeasonTheme[] = ['default', 'christmas', 'new_year', 'easter'];
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -151,6 +169,8 @@ export function formatFirebaseAuthError(err: unknown): string {
       return 'A megerősítő link lejárt. Kérj új megerősítő levelet a bejelentkezési ablakban.';
     case 'auth/invalid-action-code':
       return 'A megerősítő link érvénytelen vagy már fel lett használva.';
+    case 'auth/requires-recent-login':
+      return 'Biztonsági okokból a fiók törlése előtt újra kell igazolnod a személyazonosságod.';
     default:
       return err instanceof Error ? err.message : 'Ismeretlen hitelesítési hiba történt.';
   }
@@ -474,5 +494,344 @@ export async function fetchLeaderboard(maxRows = 10): Promise<LeaderboardEntry[]
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchUserLeaderboardEntries(
+  uid: string,
+  maxRows = 10,
+): Promise<LeaderboardEntry[]> {
+  const path = 'leaderboard';
+  const safeLimit = Math.max(1, Math.min(50, maxRows));
+  try {
+    const q = query(
+      collection(db, path),
+      where('uid', '==', uid),
+      limit(safeLimit),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        const ts = d.createdAt;
+        const createdAtMs =
+          ts instanceof Timestamp ? ts.toMillis() : typeof ts === 'number' ? ts : Date.now();
+        return {
+          id: docSnap.id,
+          uid: String(d.uid ?? ''),
+          displayName: sanitizeDisplayName(String(d.displayName ?? 'Játékos')),
+          score: Number(d.score ?? 0),
+          wordsCount: Number(d.wordsCount ?? 0),
+          longestWord: String(d.longestWord ?? ''),
+          highestWordScore: Number(d.highestWordScore ?? 0),
+          streakAtTime: Number(d.streakAtTime ?? 0),
+          createdAtMs,
+        };
+      })
+      .sort((a, b) => b.score - a.score || b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateUserNickname(user: User, rawName: string): Promise<UserProfile> {
+  const cleanName = rawName.trim().slice(0, 80);
+  if (cleanName.length < 1) {
+    throw new Error('Kérjük, adj meg legalább 1 karakter hosszú becenevet.');
+  }
+
+  await updateProfile(user, { displayName: cleanName });
+
+  const userRef = doc(db, 'users', user.uid);
+  try {
+    await updateDoc(userRef, {
+      displayName: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+  }
+
+  // Szinkronizáljuk a játékos korábbi toplista-bejegyzéseinek megjelenített nevét
+  try {
+    const q = query(
+      collection(db, 'leaderboard'),
+      where('uid', '==', user.uid),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const batch = writeBatch(db);
+      snap.docs.forEach((docSnap) => {
+        batch.update(docSnap.ref, { displayName: cleanName });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('Leaderboard nickname sync skipped:', err);
+  }
+
+  const updated = await loadUserProfile(user.uid);
+  if (updated) return updated;
+  return {
+    uid: user.uid,
+    displayName: cleanName,
+    currentStreak: 0,
+    longestStreak: 0,
+    lastPlayedDay: getLocalDayString(),
+    totalGames: 0,
+    bestScore: 0,
+  };
+}
+
+export async function reauthenticateUserAccount(
+  user: User,
+  password?: string,
+): Promise<void> {
+  const hasGoogle = user.providerData.some((p) => p.providerId === 'google.com');
+  const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+
+  if (hasPassword && password && user.email) {
+    const credential = EmailAuthProvider.credential(user.email, password);
+    await reauthenticateWithCredential(user, credential);
+    return;
+  }
+  if (hasGoogle) {
+    await reauthenticateWithPopup(user, googleProvider);
+    return;
+  }
+  if (hasPassword && !password) {
+    throw new Error('Add meg a jelenlegi jelszavadat a fiók végleges törléséhez.');
+  }
+}
+
+export async function deleteUserAccountCompletely(
+  user: User,
+  passwordForReauth?: string,
+): Promise<{ deletedEntries: number }> {
+  // 1. Először újraazonosítunk, ha szükséges — így megszakítás esetén sem vész el adat!
+  if (passwordForReauth || user.providerData.some((p) => p.providerId === 'google.com')) {
+    await reauthenticateUserAccount(user, passwordForReauth);
+  }
+
+  // 2. A játékos összes korábbi toplista-bejegyzésének törlése (kötegelve, 50-esével)
+  let deletedEntries = 0;
+  try {
+    while (true) {
+      const q = query(
+        collection(db, 'leaderboard'),
+        where('uid', '==', user.uid),
+        limit(50),
+      );
+      const snap = await getDocs(q);
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      snap.docs.forEach((docSnap) => {
+        batch.delete(docSnap.ref);
+      });
+      await batch.commit();
+      deletedEntries += snap.docs.length;
+      if (snap.docs.length < 50) break;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `leaderboard?uid=${user.uid}`);
+  }
+
+  // 3. Saját profil dokumentum törlése
+  try {
+    await deleteDoc(doc(db, 'users', user.uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}`);
+  }
+
+  // 4. Hitelesítési fiók törlése
+  await deleteUser(user);
+
+  // 5. Helyi statisztikák törlése
+  try {
+    window.localStorage.removeItem('betuliget_local_stats');
+    window.localStorage.removeItem('betuliget_wordle_stats');
+  } catch {
+    // ignore storage errors
+  }
+
+  return { deletedEntries };
+}
+
+export async function deleteLeaderboardEntry(entryId: string): Promise<void> {
+  const path = `leaderboard/${entryId}`;
+  try {
+    await deleteDoc(doc(db, 'leaderboard', entryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function normalizeAppSettings(data: Record<string, unknown> | undefined): AppSettings {
+  if (!data) return DEFAULT_APP_SETTINGS;
+  const rawTheme = String(data.theme ?? DEFAULT_APP_SETTINGS.theme);
+  const theme: SeasonTheme = VALID_THEMES.includes(rawTheme as SeasonTheme)
+    ? (rawTheme as SeasonTheme)
+    : DEFAULT_APP_SETTINGS.theme;
+  const roundRaw = Number(data.roundSeconds ?? DEFAULT_APP_SETTINGS.roundSeconds);
+  const limitRaw = Number(data.leaderboardLimit ?? DEFAULT_APP_SETTINGS.leaderboardLimit);
+
+  return {
+    theme,
+    effectsEnabled:
+      typeof data.effectsEnabled === 'boolean'
+        ? data.effectsEnabled
+        : DEFAULT_APP_SETTINGS.effectsEnabled,
+    roundSeconds: Number.isFinite(roundRaw) ? Math.max(30, Math.min(300, Math.round(roundRaw))) : 90,
+    leaderboardLimit: Number.isFinite(limitRaw) ? Math.max(3, Math.min(10, Math.round(limitRaw))) : 10,
+    enableWordBuilder:
+      typeof data.enableWordBuilder === 'boolean'
+        ? data.enableWordBuilder
+        : DEFAULT_APP_SETTINGS.enableWordBuilder,
+    enableWordle:
+      typeof data.enableWordle === 'boolean'
+        ? data.enableWordle
+        : DEFAULT_APP_SETTINGS.enableWordle,
+    enableDialectMode:
+      typeof data.enableDialectMode === 'boolean'
+        ? data.enableDialectMode
+        : DEFAULT_APP_SETTINGS.enableDialectMode,
+    enableOvertime:
+      typeof data.enableOvertime === 'boolean'
+        ? data.enableOvertime
+        : DEFAULT_APP_SETTINGS.enableOvertime,
+    maintenanceMode:
+      typeof data.maintenanceMode === 'boolean'
+        ? data.maintenanceMode
+        : DEFAULT_APP_SETTINGS.maintenanceMode,
+    announcementEnabled:
+      typeof data.announcementEnabled === 'boolean'
+        ? data.announcementEnabled
+        : DEFAULT_APP_SETTINGS.announcementEnabled,
+    announcementText:
+      typeof data.announcementText === 'string'
+        ? data.announcementText.slice(0, 200)
+        : '',
+  };
+}
+
+export function subscribeAppSettings(
+  onUpdate: (settings: AppSettings) => void,
+): () => void {
+  const ref = doc(db, 'settings', 'app');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(DEFAULT_APP_SETTINGS);
+        return;
+      }
+      onUpdate(normalizeAppSettings(snap.data() as Record<string, unknown>));
+    },
+    (error) => {
+      console.warn('Settings subscription unavailable, using defaults:', error);
+      onUpdate(DEFAULT_APP_SETTINGS);
+    },
+  );
+}
+
+export async function saveAppSettings(user: User, next: AppSettings): Promise<void> {
+  const path = 'settings/app';
+  const payload = {
+    theme: VALID_THEMES.includes(next.theme) ? next.theme : 'christmas',
+    effectsEnabled: Boolean(next.effectsEnabled),
+    roundSeconds: Math.max(30, Math.min(300, Math.round(next.roundSeconds))),
+    leaderboardLimit: Math.max(3, Math.min(10, Math.round(next.leaderboardLimit))),
+    enableWordBuilder: Boolean(next.enableWordBuilder),
+    enableWordle: Boolean(next.enableWordle),
+    enableDialectMode: Boolean(next.enableDialectMode),
+    enableOvertime: Boolean(next.enableOvertime),
+    maintenanceMode: Boolean(next.maintenanceMode),
+    announcementEnabled: Boolean(next.announcementEnabled),
+    announcementText: next.announcementText.trim().slice(0, 200),
+    updatedByUid: user.uid,
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'settings', 'app'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function checkIsUserAdmin(user: User | null): Promise<boolean> {
+  if (!user || !user.email || !user.emailVerified) return false;
+  const emailLower = user.email.trim().toLowerCase();
+  if (emailLower === PRIMARY_ADMIN_EMAIL) return true;
+  if (!EMAIL_PATTERN.test(emailLower)) return false;
+
+  try {
+    const snap = await getDoc(doc(db, 'admin_emails', emailLower));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function listAdminEmails(): Promise<AdminEmailRecord[]> {
+  const path = 'admin_emails';
+  try {
+    const q = query(collection(db, path), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        const ts = d.addedAt;
+        const addedAtMs =
+          ts instanceof Timestamp ? ts.toMillis() : typeof ts === 'number' ? ts : Date.now();
+        return {
+          id: docSnap.id,
+          email: String(d.email ?? docSnap.id),
+          addedByUid: String(d.addedByUid ?? ''),
+          addedAtMs,
+        };
+      })
+      .sort((a, b) => a.email.localeCompare(b.email));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addAdminEmail(user: User, rawEmail: string): Promise<AdminEmailRecord> {
+  const emailLower = rawEmail.trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(emailLower) || emailLower.length > 128) {
+    throw new Error('Kérjük, adj meg egy érvényes e-mail-címet.');
+  }
+  if (emailLower === PRIMARY_ADMIN_EMAIL) {
+    throw new Error('Ez a főadmin e-mail-címe, már alapértelmezetten rendelkezik jogosultsággal.');
+  }
+  const path = `admin_emails/${emailLower}`;
+  try {
+    await setDoc(doc(db, 'admin_emails', emailLower), {
+      email: emailLower,
+      addedByUid: user.uid,
+      addedAt: serverTimestamp(),
+    });
+    return {
+      id: emailLower,
+      email: emailLower,
+      addedByUid: user.uid,
+      addedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeAdminEmail(email: string): Promise<void> {
+  const emailLower = email.trim().toLowerCase();
+  if (emailLower === PRIMARY_ADMIN_EMAIL) {
+    throw new Error('A főadmin e-mail-címe nem távolítható el.');
+  }
+  const path = `admin_emails/${emailLower}`;
+  try {
+    await deleteDoc(doc(db, 'admin_emails', emailLower));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

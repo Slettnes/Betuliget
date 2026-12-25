@@ -1,19 +1,26 @@
 interface RulesViewProps {
+  roundSeconds?: number;
+  leaderboardLimit?: number;
   onStartGame: () => void;
   onStartWordle: () => void;
 }
 
-export function RulesView({ onStartGame, onStartWordle }: RulesViewProps) {
+export function RulesView({
+  roundSeconds = 90,
+  leaderboardLimit = 10,
+  onStartGame,
+  onStartWordle,
+}: RulesViewProps) {
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8 relative z-10">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
         <div className="space-y-2">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
             Játékszabályok és pontszámítás
           </h1>
           <p className="text-sm text-[#6E655B]">
-            Minden tudnivaló a 90 másodperces szókirakóról, a versenyen kívüli töprengésről, a
-            tájszó módról és a 6 betűs Szókitalálóról.
+            Minden tudnivaló a {roundSeconds} másodperces szókirakóról, a versenyen kívüli
+            töprengésről, a tájszó módról és a 6 betűs Szókitalálóról.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
@@ -22,7 +29,7 @@ export function RulesView({ onStartGame, onStartWordle }: RulesViewProps) {
             onClick={onStartGame}
             className="flex-1 sm:flex-none px-5 py-3 sm:py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Szókirakó (90 mp)
+            Szókirakó ({roundSeconds} mp)
           </button>
           <button
             type="button"
@@ -37,12 +44,12 @@ export function RulesView({ onStartGame, onStartWordle }: RulesViewProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
           <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-            1. A 90 másodperces kör és a ráadás
+            1. A {roundSeconds} másodperces kör és a ráadás
           </h2>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Minden versenykör pontosan 90 másodpercig tart, és egy véletlenszerűen összekevert 8
-            betűs készletből indul. A cél, hogy minél több értelmes, 3–8 betűs magyar szót rakj ki
-            (a Magyar Értelmező Kéziszótár szókincséből).
+            Minden versenykör pontosan {roundSeconds} másodpercig tart, és egy véletlenszerűen
+            összekevert 8 betűs készletből indul. A cél, hogy minél több értelmes, 3–8 betűs magyar
+            szót rakj ki (a Magyar Értelmező Kéziszótár szókincséből).
           </p>
           <p className="text-sm leading-relaxed text-[#6E655B]">
             Ha lejárt az idő, a hivatalos eredményed lezárul, és szabadon választhatsz: azonnal
@@ -109,13 +116,13 @@ export function RulesView({ onStartGame, onStartWordle }: RulesViewProps) {
 
       <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-4">
         <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-          5. Pontozás, Top 10 toplista és jutalompálya
+          5. Pontozás, Top {leaderboardLimit} toplista és jutalompálya
         </h2>
         <p className="text-sm text-[#6E655B]">
-          A köznyelvi 90 másodperces körök hivatalos eredményei kerülnek fel a közös{' '}
-          <strong className="text-[#2E2A25]">Top 10 toplistára</strong>. A pontszám a szóhossz
-          alapértékéből, a felhasznált betűk ritkaságából (6-szoros súllyal), valamint a körön
-          belüli hibátlan sorozat-szorzóból (legfeljebb ×1.5) áll össze.
+          A köznyelvi {roundSeconds} másodperces körök hivatalos eredményei kerülnek fel a közös{' '}
+          <strong className="text-[#2E2A25]">Top {leaderboardLimit} toplistára</strong>. A pontszám
+          a szóhossz alapértékéből, a felhasznált betűk ritkaságából (6-szoros súllyal), valamint a
+          körön belüli hibátlan sorozat-szorzóból (legfeljebb ×1.5) áll össze.
         </p>
 
         <div className="overflow-x-auto">

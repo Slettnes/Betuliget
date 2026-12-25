@@ -5,24 +5,189 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-cream: #F7F4EE;
-  --color-linen: #EFEAE0;
-  --color-tile: #FCFBF8;
-  --color-sand: #DDD4C6;
-  --color-moss: #5D7357;
-  --color-moss-soft: #E8EDE5;
-  --color-moss-dark: #465941;
-  --color-clay: #A6755D;
-  --color-clay-soft: #F3E9E2;
-  --color-bark: #2E2A25;
-  --color-bark-muted: #6E655B;
+  --color-cream: var(--theme-cream);
+  --color-linen: var(--theme-linen);
+  --color-tile: var(--theme-tile);
+  --color-sand: var(--theme-sand);
+  --color-moss: var(--theme-moss);
+  --color-moss-soft: var(--theme-moss-soft);
+  --color-moss-dark: var(--theme-moss-dark);
+  --color-clay: var(--theme-clay);
+  --color-clay-soft: var(--theme-clay-soft);
+  --color-bark: var(--theme-bark);
+  --color-bark-muted: var(--theme-bark-muted);
+}
+
+:root,
+[data-theme="default"] {
+  --theme-cream: #F7F4EE;
+  --theme-linen: #EFEAE0;
+  --theme-tile: #FCFBF8;
+  --theme-sand: #DDD4C6;
+  --theme-moss: #5D7357;
+  --theme-moss-soft: #E8EDE5;
+  --theme-moss-dark: #465941;
+  --theme-clay: #A6755D;
+  --theme-clay-soft: #F3E9E2;
+  --theme-bark: #2E2A25;
+  --theme-bark-muted: #6E655B;
+  --theme-gold: #B89352;
+  --theme-bg-glow: none;
+}
+
+[data-theme="christmas"] {
+  --theme-cream: #F4EFE6;
+  --theme-linen: #EAE1D3;
+  --theme-tile: #FCF9F2;
+  --theme-sand: #D4C5B0;
+  --theme-moss: #234737;
+  --theme-moss-soft: #DFE8E2;
+  --theme-moss-dark: #183327;
+  --theme-clay: #9E342D;
+  --theme-clay-soft: #F4E1DD;
+  --theme-bark: #231F1B;
+  --theme-bark-muted: #63584E;
+  --theme-gold: #C69644;
+  --theme-bg-glow:
+    radial-gradient(ellipse 65% 32% at 15% 0%, rgba(198, 150, 68, 0.16), transparent 70%),
+    radial-gradient(ellipse 60% 30% at 88% 4%, rgba(35, 71, 55, 0.13), transparent 70%),
+    radial-gradient(ellipse 70% 28% at 50% 100%, rgba(158, 52, 45, 0.08), transparent 75%);
+}
+
+[data-theme="new_year"] {
+  --theme-cream: #F2F3F5;
+  --theme-linen: #E5E8EE;
+  --theme-tile: #FAFBFD;
+  --theme-sand: #C9CFD9;
+  --theme-moss: #263549;
+  --theme-moss-soft: #E0E6F0;
+  --theme-moss-dark: #192434;
+  --theme-clay: #B0893D;
+  --theme-clay-soft: #F4ECDC;
+  --theme-bark: #1E242E;
+  --theme-bark-muted: #586170;
+  --theme-gold: #C29A48;
+  --theme-bg-glow:
+    radial-gradient(ellipse 70% 35% at 20% 0%, rgba(194, 154, 72, 0.15), transparent 70%),
+    radial-gradient(ellipse 60% 32% at 85% 0%, rgba(38, 53, 73, 0.12), transparent 70%);
+}
+
+[data-theme="easter"] {
+  --theme-cream: #F5F7F1;
+  --theme-linen: #E9EFE2;
+  --theme-tile: #FCFDF9;
+  --theme-sand: #CFD9C6;
+  --theme-moss: #486C4F;
+  --theme-moss-soft: #E2ECE1;
+  --theme-moss-dark: #34523A;
+  --theme-clay: #C27462;
+  --theme-clay-soft: #F6E6E1;
+  --theme-bark: #282B24;
+  --theme-bark-muted: #5F6658;
+  --theme-gold: #C8A158;
+  --theme-bg-glow:
+    radial-gradient(ellipse 65% 32% at 15% 0%, rgba(194, 116, 98, 0.11), transparent 70%),
+    radial-gradient(ellipse 65% 30% at 85% 0%, rgba(132, 173, 128, 0.14), transparent 70%);
+}
+
+/* Harmonize existing hardcoded Betűliget palette tokens seamlessly across seasonal themes */
+html[data-theme="christmas"],
+html[data-theme="new_year"],
+html[data-theme="easter"] {
+  background-color: var(--theme-cream);
+}
+
+html[data-theme="christmas"] body,
+html[data-theme="new_year"] body,
+html[data-theme="easter"] body {
+  background-color: var(--theme-cream);
+  background-image: var(--theme-bg-glow);
+  background-attachment: scroll;
+}
+
+html[data-theme="christmas"] .bg-\[\#F7F4EE\],
+html[data-theme="new_year"] .bg-\[\#F7F4EE\],
+html[data-theme="easter"] .bg-\[\#F7F4EE\] {
+  background-color: var(--theme-cream);
+}
+
+html[data-theme="christmas"] .bg-\[\#F7F4EE\]\/95,
+html[data-theme="new_year"] .bg-\[\#F7F4EE\]\/95,
+html[data-theme="easter"] .bg-\[\#F7F4EE\]\/95 {
+  background-color: color-mix(in srgb, var(--theme-cream) 94%, transparent);
+}
+
+html[data-theme="christmas"] .bg-\[\#FCFBF8\],
+html[data-theme="new_year"] .bg-\[\#FCFBF8\],
+html[data-theme="easter"] .bg-\[\#FCFBF8\] {
+  background-color: var(--theme-tile);
+}
+
+html[data-theme="christmas"] .bg-\[\#EFEAE0\],
+html[data-theme="new_year"] .bg-\[\#EFEAE0\],
+html[data-theme="easter"] .bg-\[\#EFEAE0\] {
+  background-color: var(--theme-linen);
+}
+
+html[data-theme="christmas"] .border-\[\#DDD4C6\],
+html[data-theme="new_year"] .border-\[\#DDD4C6\],
+html[data-theme="easter"] .border-\[\#DDD4C6\] {
+  border-color: var(--theme-sand);
+}
+
+html[data-theme="christmas"] .bg-\[\#5D7357\],
+html[data-theme="new_year"] .bg-\[\#5D7357\],
+html[data-theme="easter"] .bg-\[\#5D7357\] {
+  background-color: var(--theme-moss);
+}
+
+html[data-theme="christmas"] .hover\:bg-\[\#465941\]:hover,
+html[data-theme="new_year"] .hover\:bg-\[\#465941\]:hover,
+html[data-theme="easter"] .hover\:bg-\[\#465941\]:hover {
+  background-color: var(--theme-moss-dark);
+}
+
+html[data-theme="christmas"] .text-\[\#5D7357\],
+html[data-theme="new_year"] .text-\[\#5D7357\],
+html[data-theme="easter"] .text-\[\#5D7357\] {
+  color: var(--theme-moss);
+}
+
+html[data-theme="christmas"] .border-\[\#5D7357\],
+html[data-theme="new_year"] .border-\[\#5D7357\],
+html[data-theme="easter"] .border-\[\#5D7357\] {
+  border-color: var(--theme-moss);
+}
+
+html[data-theme="christmas"] .bg-\[\#E8EDE5\],
+html[data-theme="new_year"] .bg-\[\#E8EDE5\],
+html[data-theme="easter"] .bg-\[\#E8EDE5\] {
+  background-color: var(--theme-moss-soft);
+}
+
+html[data-theme="christmas"] .text-\[\#A6755D\],
+html[data-theme="new_year"] .text-\[\#A6755D\],
+html[data-theme="easter"] .text-\[\#A6755D\] {
+  color: var(--theme-clay);
+}
+
+html[data-theme="christmas"] .bg-\[\#F3E9E2\],
+html[data-theme="new_year"] .bg-\[\#F3E9E2\],
+html[data-theme="easter"] .bg-\[\#F3E9E2\] {
+  background-color: var(--theme-clay-soft);
+}
+
+html[data-theme="christmas"] .bg-\[\#A6755D\],
+html[data-theme="new_year"] .bg-\[\#A6755D\],
+html[data-theme="easter"] .bg-\[\#A6755D\] {
+  background-color: var(--theme-clay);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-cream);
-    color: var(--color-bark);
+    background-color: var(--theme-cream);
+    color: var(--theme-bark);
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
@@ -51,6 +216,51 @@
   100% { transform: scale(1); opacity: 1; }
 }
 
+@keyframes seasonal-snow-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--flake-opacity, 0.75);
+  }
+  50% {
+    transform: translate3d(var(--flake-drift, 18px), 48vh, 0);
+  }
+  88% {
+    opacity: var(--flake-opacity, 0.75);
+  }
+  100% {
+    transform: translate3d(calc(var(--flake-drift, 18px) * -0.4), 108vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-petal-drift {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--flake-opacity, 0.65);
+  }
+  50% {
+    transform: translate3d(var(--flake-drift, 28px), 48vh, 0) rotate(120deg);
+  }
+  88% {
+    opacity: var(--flake-opacity, 0.65);
+  }
+  100% {
+    transform: translate3d(calc(var(--flake-drift, 28px) * 0.4), 108vh, 0) rotate(240deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fairy-glow {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
 .animate-gentle-shake {
   animation: gentle-shake 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -59,9 +269,33 @@
   animation: tile-pop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.seasonal-particle {
+  will-change: transform, opacity;
+  animation-name: seasonal-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.seasonal-particle-petal {
+  will-change: transform, opacity;
+  animation-name: seasonal-petal-drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.fairy-light-pulse {
+  animation: fairy-glow 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-gentle-shake,
-  .animate-tile-pop {
+  .animate-tile-pop,
+  .seasonal-particle,
+  .seasonal-particle-petal,
+  .fairy-light-pulse {
     animation: none;
+  }
+  .seasonal-backdrop-layer {
+    display: none;
   }
 }

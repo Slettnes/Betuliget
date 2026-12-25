@@ -5,12 +5,20 @@ import type { LeaderboardEntry } from '../types/game';
 
 interface LeaderboardViewProps {
   currentUserUid: string | null;
+  maxLimit?: number;
+  roundSeconds?: number;
   onStartGame: () => void;
 }
 
 type SortKey = 'score' | 'streak' | 'word';
 
-export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardViewProps) {
+export function LeaderboardView({
+  currentUserUid,
+  maxLimit = 10,
+  roundSeconds = 90,
+  onStartGame,
+}: LeaderboardViewProps) {
+  const safeLimit = Math.max(3, Math.min(10, maxLimit));
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +28,7 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
     setLoading(true);
     setError(null);
     try {
-      const rows = await fetchLeaderboard(10);
+      const rows = await fetchLeaderboard(safeLimit);
       setEntries(rows);
     } catch (err) {
       setError(
@@ -48,18 +56,19 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
     } else {
       copy.sort((a, b) => b.score - a.score || b.wordsCount - a.wordsCount);
     }
-    return copy.slice(0, 10);
-  }, [entries, sortBy]);
+    return copy.slice(0, safeLimit);
+  }, [entries, safeLimit, sortBy]);
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5 sm:space-y-6">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5 sm:space-y-6 relative z-10">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
         <div className="space-y-1.5">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
-            Betűliget Top 10
+            Betűliget Top {safeLimit}
           </h1>
           <p className="text-sm text-[#6E655B]">
-            A legjobb 10 köznyelvi, 90 másodperces köreredmény, napi sorozat és leghosszabb szó.
+            A legjobb {safeLimit} köznyelvi, {roundSeconds} másodperces köreredmény, napi sorozat
+            és leghosszabb szó.
           </p>
         </div>
 

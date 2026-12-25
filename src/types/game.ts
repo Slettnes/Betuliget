@@ -6,10 +6,49 @@ export type GameScreen =
   | 'REWARD_WORLD'
   | 'LEADERBOARD'
   | 'RULES'
+  | 'ACCOUNT'
+  | 'ADMIN'
   | 'PRIVACY'
   | 'TERMS';
 
 export type LexiconMode = 'standard' | 'dialect';
+
+export type SeasonTheme = 'default' | 'christmas' | 'new_year' | 'easter';
+
+export interface AppSettings {
+  theme: SeasonTheme;
+  effectsEnabled: boolean;
+  roundSeconds: number;
+  leaderboardLimit: number;
+  enableWordBuilder: boolean;
+  enableWordle: boolean;
+  enableDialectMode: boolean;
+  enableOvertime: boolean;
+  maintenanceMode: boolean;
+  announcementEnabled: boolean;
+  announcementText: string;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  theme: 'christmas',
+  effectsEnabled: true,
+  roundSeconds: 90,
+  leaderboardLimit: 10,
+  enableWordBuilder: true,
+  enableWordle: true,
+  enableDialectMode: true,
+  enableOvertime: true,
+  maintenanceMode: false,
+  announcementEnabled: false,
+  announcementText: '',
+};
+
+export interface AdminEmailRecord {
+  id: string;
+  email: string;
+  addedByUid: string;
+  addedAtMs: number;
+}
 
 export interface DialectEntry {
   word: string;

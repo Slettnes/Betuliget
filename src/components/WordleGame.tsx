@@ -12,6 +12,7 @@ import { soundEngine } from '../utils/sound';
 interface WordleGameProps {
   lexiconMode: LexiconMode;
   onChangeLexiconMode: (mode: LexiconMode) => void;
+  enableDialectMode?: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onBackToMenu: () => void;
@@ -86,6 +87,7 @@ function recordWordleStats(won: boolean): WordleStats {
 export function WordleGame({
   lexiconMode,
   onChangeLexiconMode,
+  enableDialectMode = true,
   muted,
   onToggleMute,
   onBackToMenu,
@@ -307,36 +309,40 @@ export function WordleGame({
 
         {/* Lexicon Mode Segmented Control + Compact Legend */}
         <div className="border-t border-[#EFEAE0] pt-3 flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="group"
-            aria-label="Szótár mód"
-            className="inline-flex items-center gap-0.5 p-1 bg-[#EFEAE0] border border-[#DDD4C6]/80 rounded-lg"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeLexiconMode('standard')}
-              aria-pressed={lexiconMode === 'standard'}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                lexiconMode === 'standard'
-                  ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
-                  : 'text-[#6E655B] hover:text-[#2E2A25]'
-              }`}
+          {enableDialectMode ? (
+            <div
+              role="group"
+              aria-label="Szótár mód"
+              className="inline-flex items-center gap-0.5 p-1 bg-[#EFEAE0] border border-[#DDD4C6]/80 rounded-lg"
             >
-              Köznyelvi (ÉKsz.)
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLexiconMode('dialect')}
-              aria-pressed={lexiconMode === 'dialect'}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                lexiconMode === 'dialect'
-                  ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
-                  : 'text-[#6E655B] hover:text-[#2E2A25]'
-              }`}
-            >
-              Csak tájszavak
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onChangeLexiconMode('standard')}
+                aria-pressed={lexiconMode === 'standard'}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  lexiconMode === 'standard'
+                    ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
+                    : 'text-[#6E655B] hover:text-[#2E2A25]'
+                }`}
+              >
+                Köznyelvi (ÉKsz.)
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeLexiconMode('dialect')}
+                aria-pressed={lexiconMode === 'dialect'}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  lexiconMode === 'dialect'
+                    ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
+                    : 'text-[#6E655B] hover:text-[#2E2A25]'
+                }`}
+              >
+                Csak tájszavak
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs text-[#6E655B]">Köznyelvi (ÉKsz.) szótár</span>
+          )}
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6E655B]">
             <span className="inline-flex items-center gap-1.5">

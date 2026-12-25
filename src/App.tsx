@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AccountView } from './components/AccountView';
+import { AdminView } from './components/AdminView';
 import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameBoard } from './components/GameBoard';
@@ -8,29 +10,34 @@ import { LegalView } from './components/LegalView';
 import { RewardWorldView } from './components/RewardWorldView';
 import { RoundSummary } from './components/RoundSummary';
 import { RulesView } from './components/RulesView';
+import { SeasonalBackdrop } from './components/SeasonalOverlay';
 import { TitleView } from './components/TitleView';
 import { TopBar } from './components/TopBar';
 import { WordleGame } from './components/WordleGame';
 import { generateRoundPuzzle } from './data/hungarianLexicon';
 import {
   auth,
+  checkIsUserAdmin,
   ensureUserProfile,
   formatFirebaseAuthError,
   getLocalDayString,
   recordRoundResult,
   refreshCurrentUser,
   signOutUser,
+  subscribeAppSettings,
   verifyEmailWithCode,
   verifyPasswordResetActionCode,
 } from './firebase';
-import type {
-  GameScreen,
-  LexiconMode,
-  RoundCompletionPayload,
-  RoundPuzzle,
-  SolvedWord,
-  UserProfile,
-  WorldPromptData,
+import {
+  DEFAULT_APP_SETTINGS,
+  type AppSettings,
+  type GameScreen,
+  type LexiconMode,
+  type RoundCompletionPayload,
+  type RoundPuzzle,
+  type SolvedWord,
+  type UserProfile,
+  type WorldPromptData,
 } from './types/game';
 import { soundEngine } from './utils/sound';
 
@@ -89,6 +96,9 @@ function BetuligetApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [dismissedAnnouncement, setDismissedAnnouncement] = useState<string | null>(null);
   const [localStats, setLocalStats] = useState<LocalStats>(() => readLocalStats());
 
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
@@ -109,6 +119,26 @@ function BetuligetApp() {
     standard: [],
     dialect: [],
   });
+
+  // Live subscription to single global settings/app document
+  useEffect(() => {
+    const unsub = subscribeAppSettings((next) => {
+      setSettings(next);
+    });
+    return unsub;
+  }, []);
+
+  // Apply active seasonal theme on <html> for CSS custom property switching
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
+
+  // Keep lexiconMode safe if dialect mode is turned off by admin
+  useEffect(() => {
+    if (!settings.enableDialectMode && lexiconMode === 'dialect') {
+      setLexiconMode('standard');
+    }
+  }, [lexiconMode, settings.enableDialectMode]);
 
   const navigateScreen = useCallback((target: GameScreen) => {
     setScreen(target);
@@ -137,13 +167,19 @@ function BetuligetApp() {
       setUser(nextUser);
       if (nextUser) {
         try {
-          const loaded = await ensureUserProfile(nextUser);
+          const [loaded, adminFlag] = await Promise.all([
+            ensureUserProfile(nextUser),
+            checkIsUserAdmin(nextUser),
+          ]);
           setProfile(loaded);
+          setIsAdmin(adminFlag);
         } catch (err) {
           console.error('Failed to load profile:', err);
+          setIsAdmin(false);
         }
       } else {
         setProfile(null);
+        setIsAdmin(false);
       }
       setAuthLoading(false);
     });
@@ -165,13 +201,19 @@ function BetuligetApp() {
           const refreshed = await refreshCurrentUser();
           if (refreshed && refreshed.emailVerified) {
             setUser(refreshed);
-            const loaded = await ensureUserProfile(refreshed);
-            if (!cancelled) setProfile(loaded);
+            const [loaded, adminFlag] = await Promise.all([
+              ensureUserProfile(refreshed),
+              checkIsUserAdmin(refreshed),
+            ]);
+            if (!cancelled) {
+              setProfile(loaded);
+              setIsAdmin(adminFlag);
+            }
           }
           if (!cancelled) {
             setAuthNotice({
               kind: 'ok',
-              text: 'Köszönjük! Az e-mail-címed megerősítése sikeres volt — mostantól a toplista és a napi sorozat is mentődik.',
+              text: 'Köszönjük! Az e-mail-címed megerősítése sikeres volt — minden funkció és jogosultság aktiválódott.',
             });
           }
         } catch (err) {
@@ -227,8 +269,12 @@ function BetuligetApp() {
           const refreshed = await refreshCurrentUser();
           if (refreshed && refreshed.emailVerified) {
             setUser(refreshed);
-            const loaded = await ensureUserProfile(refreshed);
+            const [loaded, adminFlag] = await Promise.all([
+              ensureUserProfile(refreshed),
+              checkIsUserAdmin(refreshed),
+            ]);
             setProfile(loaded);
+            setIsAdmin(adminFlag);
             setAuthNotice({
               kind: 'ok',
               text: 'Az e-mail-címed sikeresen megerősítésre került! Jó játékot a Betűligetben.',
@@ -249,8 +295,12 @@ function BetuligetApp() {
   const handleVerifiedAuthSuccess = useCallback(async (signedInUser: User) => {
     setUser(signedInUser);
     try {
-      const loaded = await ensureUserProfile(signedInUser);
+      const [loaded, adminFlag] = await Promise.all([
+        ensureUserProfile(signedInUser),
+        checkIsUserAdmin(signedInUser),
+      ]);
       setProfile(loaded);
+      setIsAdmin(adminFlag);
     } catch (err) {
       console.error('Failed to load profile after sign-in:', err);
     }
@@ -259,6 +309,22 @@ function BetuligetApp() {
   const handleSignOut = async () => {
     await signOutUser();
     setProfile(null);
+    setIsAdmin(false);
+    if (screen === 'ACCOUNT' || screen === 'ADMIN') {
+      setScreen('TITLE_MENU');
+    }
+  };
+
+  const handleAccountDeleted = () => {
+    setUser(null);
+    setProfile(null);
+    setIsAdmin(false);
+    setLocalStats({ streak: 0, lastDay: '', bestScore: 0 });
+    setScreen('TITLE_MENU');
+    setAuthNotice({
+      kind: 'ok',
+      text: 'A fiókod, a profilod és az összes korábbi toplista-bejegyzésed véglegesen törlődött.',
+    });
   };
 
   const handleToggleMute = () => {
@@ -267,7 +333,12 @@ function BetuligetApp() {
 
   const startNewRound = useCallback(
     (modeOverride?: LexiconMode) => {
-      const activeMode = modeOverride ?? lexiconMode;
+      if (!settings.enableWordBuilder) {
+        if (settings.enableWordle) setScreen('WORDLE');
+        return;
+      }
+      const requested = modeOverride ?? lexiconMode;
+      const activeMode: LexiconMode = settings.enableDialectMode ? requested : 'standard';
       const history = recentAnchorsRef.current[activeMode];
       const nextPuzzle = generateRoundPuzzle(history, activeMode);
       recentAnchorsRef.current[activeMode] = [
@@ -281,7 +352,7 @@ function BetuligetApp() {
       setActiveWorldPrompt(null);
       setScreen('PLAYING');
     },
-    [lexiconMode],
+    [lexiconMode, settings.enableDialectMode, settings.enableWordBuilder, settings.enableWordle],
   );
 
   const handleFinishRound = useCallback(
@@ -291,13 +362,11 @@ function BetuligetApp() {
       setLastOvertimeSolved(overtimeSolved);
       setScreen('ROUND_SUMMARY');
 
-      // A tájszó kör nem módosítja a hivatalos köznyelvi Top 10 toplistát vagy napi sorozatot
       if (finishedMode !== 'standard') {
         setSaveMessage(null);
         return;
       }
 
-      // Hivatalos eredmény kizárólag a 90 másodperces versenykör szavaiból
       const officialScore = officialSolved.reduce((sum, w) => sum + w.score, 0);
       const updatedLocal = updateLocalStats(officialScore);
       setLocalStats(updatedLocal);
@@ -328,7 +397,7 @@ function BetuligetApp() {
         setProfile(res.profile);
         setSaveMessage(
           res.savedToLeaderboard
-            ? `90 mp-es eredmény rögzítve a Top 10 toplistára · Aktuális napi sorozat: ${res.profile.currentStreak} nap.`
+            ? `${settings.roundSeconds} mp-es eredmény rögzítve a Top ${settings.leaderboardLimit} toplistára · Aktuális napi sorozat: ${res.profile.currentStreak} nap.`
             : `Napi sorozat frissítve (${res.profile.currentStreak} nap). Legalább 1 versenyidőben kirakott szó szükséges a toplistához.`,
         );
       } catch (err) {
@@ -341,22 +410,63 @@ function BetuligetApp() {
         setSavingResult(false);
       }
     },
-    [user],
+    [settings.leaderboardLimit, settings.roundSeconds, user],
   );
 
+  // Strictly pause seasonal particle backdrop during active gameplay on ALL platforms
+  const isActiveGameplay = screen === 'PLAYING' || screen === 'WORDLE';
+  const showAnnouncement =
+    settings.announcementEnabled &&
+    settings.announcementText.trim().length > 0 &&
+    dismissedAnnouncement !== settings.announcementText.trim();
+  const isMaintenanceBlocked =
+    settings.maintenanceMode &&
+    !isAdmin &&
+    screen !== 'PRIVACY' &&
+    screen !== 'TERMS' &&
+    screen !== 'ACCOUNT';
+
   return (
-    <div className="min-h-screen bg-[#F7F4EE] text-[#2E2A25] flex flex-col">
+    <div className="min-h-screen bg-[#F7F4EE] text-[#2E2A25] flex flex-col relative">
+      {/* Strictly behind all interactive UI (z-0, pointer-events-none), disabled during active rounds */}
+      <SeasonalBackdrop
+        theme={settings.theme}
+        enabled={settings.effectsEnabled}
+        active={!isActiveGameplay}
+      />
+
       <TopBar
         screen={screen}
         user={user}
+        displayName={profile?.displayName}
         authLoading={authLoading}
-        onNavigate={(target) => setScreen(target)}
+        isAdmin={isAdmin}
+        theme={settings.theme}
+        effectsEnabled={settings.effectsEnabled}
+        enableWordBuilder={settings.enableWordBuilder}
+        enableWordle={settings.enableWordle}
+        leaderboardLimit={settings.leaderboardLimit}
+        onNavigate={(target) => navigateScreen(target)}
         onOpenAuth={openAuthModal}
-        onSignOut={handleSignOut}
       />
 
+      {showAnnouncement && (
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-5 sm:pt-6 relative z-10">
+          <div className="text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4 border bg-[#F3E9E2] border-[#A6755D]/40 text-[#2E2A25]">
+            <span>{settings.announcementText}</span>
+            <button
+              type="button"
+              onClick={() => setDismissedAnnouncement(settings.announcementText.trim())}
+              className="text-xs font-medium text-[#6E655B] hover:text-[#2E2A25] cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              Bezárás
+            </button>
+          </div>
+        </div>
+      )}
+
       {authNotice && (
-        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-3 sm:pt-4">
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-4 relative z-10">
           <div
             className={`text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4 border ${
               authNotice.kind === 'ok'
@@ -376,99 +486,181 @@ function BetuligetApp() {
         </div>
       )}
 
-      <div className="flex-1">
-        {screen === 'TITLE_MENU' && (
-          <TitleView
-            user={user}
-            profile={profile}
-            localStreak={localStats.streak}
-            localBestScore={localStats.bestScore}
-            lexiconMode={lexiconMode}
-            onChangeLexiconMode={setLexiconMode}
-            muted={muted}
-            onToggleMute={handleToggleMute}
-            onStartGame={() => startNewRound()}
-            onStartWordle={() => setScreen('WORDLE')}
-            onOpenLeaderboard={() => setScreen('LEADERBOARD')}
-            onSignIn={() => openAuthModal('login')}
-          />
-        )}
+      <div className="flex-1 relative z-10">
+        {isMaintenanceBlocked ? (
+          <main className="max-w-2xl mx-auto px-4 sm:px-6 py-16">
+            <div className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-8 text-center space-y-4">
+              <h1 className="font-display text-3xl font-semibold text-[#2E2A25]">
+                Rövid karbantartás
+              </h1>
+              <p className="text-sm leading-relaxed text-[#6E655B]">
+                A Betűliget jelenleg frissítés alatt áll, hamarosan visszatérünk. Köszönjük a
+                türelmedet!
+              </p>
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('login')}
+                  className="px-4 py-2.5 min-h-[44px] text-xs font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:opacity-90 cursor-pointer"
+                >
+                  Admin belépés
+                </button>
+              )}
+            </div>
+          </main>
+        ) : (
+          <>
+            {screen === 'TITLE_MENU' && (
+              <TitleView
+                user={user}
+                profile={profile}
+                localStreak={localStats.streak}
+                localBestScore={localStats.bestScore}
+                lexiconMode={lexiconMode}
+                onChangeLexiconMode={setLexiconMode}
+                theme={settings.theme}
+                roundSeconds={settings.roundSeconds}
+                leaderboardLimit={settings.leaderboardLimit}
+                enableWordBuilder={settings.enableWordBuilder}
+                enableWordle={settings.enableWordle}
+                enableDialectMode={settings.enableDialectMode}
+                enableOvertime={settings.enableOvertime}
+                muted={muted}
+                onToggleMute={handleToggleMute}
+                onStartGame={() => startNewRound()}
+                onStartWordle={() => setScreen('WORDLE')}
+                onOpenLeaderboard={() => setScreen('LEADERBOARD')}
+                onSignIn={() => openAuthModal('login')}
+              />
+            )}
 
-        {screen === 'PLAYING' && (
-          <GameBoard
-            puzzle={puzzle}
-            muted={muted}
-            onToggleMute={handleToggleMute}
-            onFinishRound={handleFinishRound}
-          />
-        )}
+            {screen === 'PLAYING' && (
+              <GameBoard
+                puzzle={puzzle}
+                roundSeconds={settings.roundSeconds}
+                enableOvertime={settings.enableOvertime}
+                muted={muted}
+                onToggleMute={handleToggleMute}
+                onFinishRound={handleFinishRound}
+              />
+            )}
 
-        {screen === 'WORDLE' && (
-          <WordleGame
-            lexiconMode={lexiconMode}
-            onChangeLexiconMode={setLexiconMode}
-            muted={muted}
-            onToggleMute={handleToggleMute}
-            onBackToMenu={() => navigateScreen('TITLE_MENU')}
-          />
-        )}
+            {screen === 'WORDLE' && (
+              <WordleGame
+                lexiconMode={settings.enableDialectMode ? lexiconMode : 'standard'}
+                onChangeLexiconMode={setLexiconMode}
+                enableDialectMode={settings.enableDialectMode}
+                muted={muted}
+                onToggleMute={handleToggleMute}
+                onBackToMenu={() => navigateScreen('TITLE_MENU')}
+              />
+            )}
 
-        {screen === 'ROUND_SUMMARY' && (
-          <RoundSummary
-            puzzle={puzzle}
-            officialSolved={lastOfficialSolved}
-            overtimeSolved={lastOvertimeSolved}
-            user={user}
-            profile={profile}
-            savingResult={savingResult}
-            saveMessage={saveMessage}
-            onPlayAgain={() => startNewRound()}
-            onOpenLeaderboard={() => setScreen('LEADERBOARD')}
-            onEnterRewardWorld={(promptData) => {
-              setActiveWorldPrompt(promptData);
-              setScreen('REWARD_WORLD');
-            }}
-            onSignIn={() => openAuthModal('login')}
-          />
-        )}
+            {screen === 'ROUND_SUMMARY' && (
+              <RoundSummary
+                puzzle={puzzle}
+                officialSolved={lastOfficialSolved}
+                overtimeSolved={lastOvertimeSolved}
+                user={user}
+                profile={profile}
+                savingResult={savingResult}
+                saveMessage={saveMessage}
+                onPlayAgain={() => startNewRound()}
+                onOpenLeaderboard={() => setScreen('LEADERBOARD')}
+                onEnterRewardWorld={(promptData) => {
+                  setActiveWorldPrompt(promptData);
+                  setScreen('REWARD_WORLD');
+                }}
+                onSignIn={() => openAuthModal('login')}
+              />
+            )}
 
-        {screen === 'REWARD_WORLD' && activeWorldPrompt && (
-          <RewardWorldView
-            promptData={activeWorldPrompt}
-            solvedWords={[...lastOfficialSolved, ...lastOvertimeSolved].map((w) => w.word)}
-            score={lastOfficialSolved.reduce((sum, w) => sum + w.score, 0)}
-            onExit={() => setScreen('ROUND_SUMMARY')}
-          />
-        )}
+            {screen === 'REWARD_WORLD' && activeWorldPrompt && (
+              <RewardWorldView
+                promptData={activeWorldPrompt}
+                solvedWords={[...lastOfficialSolved, ...lastOvertimeSolved].map((w) => w.word)}
+                score={lastOfficialSolved.reduce((sum, w) => sum + w.score, 0)}
+                onExit={() => setScreen('ROUND_SUMMARY')}
+              />
+            )}
 
-        {screen === 'LEADERBOARD' && (
-          <LeaderboardView
-            currentUserUid={user?.uid ?? null}
-            onStartGame={() => startNewRound('standard')}
-          />
-        )}
+            {screen === 'LEADERBOARD' && (
+              <LeaderboardView
+                currentUserUid={user?.uid ?? null}
+                maxLimit={settings.leaderboardLimit}
+                roundSeconds={settings.roundSeconds}
+                onStartGame={() => startNewRound('standard')}
+              />
+            )}
 
-        {screen === 'RULES' && (
-          <RulesView
-            onStartGame={() => startNewRound()}
-            onStartWordle={() => setScreen('WORDLE')}
-          />
-        )}
+            {screen === 'RULES' && (
+              <RulesView
+                roundSeconds={settings.roundSeconds}
+                leaderboardLimit={settings.leaderboardLimit}
+                onStartGame={() => startNewRound()}
+                onStartWordle={() => setScreen('WORDLE')}
+              />
+            )}
 
-        {screen === 'PRIVACY' && (
-          <LegalView
-            kind="privacy"
-            onBack={() => navigateScreen('TITLE_MENU')}
-            onSwitch={(target) => navigateScreen(target)}
-          />
-        )}
+            {screen === 'ACCOUNT' && user && (
+              <AccountView
+                user={user}
+                profile={profile}
+                roundSeconds={settings.roundSeconds}
+                isAdmin={isAdmin}
+                onProfileUpdated={(updated) => setProfile(updated)}
+                onOpenAdmin={() => navigateScreen('ADMIN')}
+                onSignOut={handleSignOut}
+                onAccountDeleted={handleAccountDeleted}
+              />
+            )}
 
-        {screen === 'TERMS' && (
-          <LegalView
-            kind="terms"
-            onBack={() => navigateScreen('TITLE_MENU')}
-            onSwitch={(target) => navigateScreen(target)}
-          />
+            {screen === 'ACCOUNT' && !user && (
+              <main className="max-w-xl mx-auto px-4 sm:px-6 py-12">
+                <div className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-8 text-center space-y-4">
+                  <h1 className="font-display text-2xl font-semibold text-[#2E2A25]">
+                    Fiókkezelés
+                  </h1>
+                  <p className="text-sm text-[#6E655B]">
+                    A beceneved módosításához, a statisztikáid megtekintéséhez vagy a fiókod
+                    törléséhez jelentkezz be.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('login')}
+                    className="px-5 py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] cursor-pointer"
+                  >
+                    Belépés / Regisztráció
+                  </button>
+                </div>
+              </main>
+            )}
+
+            {screen === 'ADMIN' && user && (
+              <AdminView
+                user={user}
+                isAdmin={isAdmin}
+                settings={settings}
+                onSettingsSaved={(next) => setSettings(next)}
+              />
+            )}
+
+            {screen === 'PRIVACY' && (
+              <LegalView
+                kind="privacy"
+                onBack={() => navigateScreen('TITLE_MENU')}
+                onSwitch={(target) => navigateScreen(target)}
+              />
+            )}
+
+            {screen === 'TERMS' && (
+              <LegalView
+                kind="terms"
+                onBack={() => navigateScreen('TITLE_MENU')}
+                onSwitch={(target) => navigateScreen(target)}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -490,35 +682,37 @@ function BetuligetApp() {
         }}
       />
 
-      <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-4 px-4 sm:px-6 text-xs text-[#6E655B]">
+      <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-4 px-4 sm:px-6 text-xs text-[#6E655B] relative z-10">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <span className="inline-flex items-center gap-1.5">
-            <span>Betűliget · Magyar szókirakó és szókitaláló</span>
-            {/* Playfully hidden subtle pine-needle & tiny star mark in the footer */}
-            <svg
-              viewBox="0 0 24 14"
-              className="w-5 h-3 text-[#5D7357]/45 shrink-0"
-              aria-hidden="true"
-            >
-              <path
-                d="M2 10.5C6.5 8.2 10.5 6.8 15 6.4"
-                stroke="currentColor"
-                strokeWidth="1.15"
-                strokeLinecap="round"
-                fill="none"
-              />
-              <path
-                d="M5.5 8.8L4.2 5.4M8.6 7.6L7.4 4.1M11.6 6.8L10.7 3.6M7.2 8.2L9.8 10.6M10.4 7.3L13 9.7"
-                stroke="currentColor"
-                strokeWidth="0.95"
-                strokeLinecap="round"
-              />
-              <path
-                d="M19.8 3.2L20.4 5.2L22.4 5.8L20.4 6.4L19.8 8.4L19.2 6.4L17.2 5.8L19.2 5.2Z"
-                fill="#A6755D"
-                opacity="0.7"
-              />
-            </svg>
+          <span className="inline-flex items-center gap-2">
+            <span>
+              Betűliget · Magyar szókirakó és szókitaláló
+              {settings.theme === 'christmas' ? ' · Boldog karácsonyt!' : ''}
+              {settings.theme === 'new_year' ? ' · Boldog új évet!' : ''}
+              {settings.theme === 'easter' ? ' · Kellemes húsvétot!' : ''}
+            </span>
+            {settings.theme === 'christmas' && (
+              <svg viewBox="0 0 28 16" className="w-6 h-3.5 shrink-0" aria-hidden="true">
+                <path
+                  d="M2 11C7 8.5 11.5 7 16.5 6.6"
+                  stroke="#234737"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <path
+                  d="M6 9L4.5 5.2M9.5 7.8L8.2 4M13 6.8L12 3.4M8 8.4L10.8 11M11.6 7.4L14.2 10"
+                  stroke="#2E5945"
+                  strokeWidth="1.1"
+                  strokeLinecap="round"
+                />
+                <circle cx="16.5" cy="6.6" r="1.8" fill="#9E342D" />
+                <path
+                  d="M22.5 3.4L23.2 5.6L25.4 6.3L23.2 7L22.5 9.2L21.8 7L19.6 6.3L21.8 5.6Z"
+                  fill="#C69644"
+                />
+              </svg>
+            )}
           </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <button

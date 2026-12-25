@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Játékos profil, napi sorozat (day streak) és egyéni rekordok",
+      "description": "Játékos profil, becenév, napi sorozat (day streak) és egyéni rekordok",
       "type": "object",
       "properties": {
         "uid": {
@@ -15,7 +15,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "description": "Játékos megjelenített neve"
+          "description": "Játékos megjelenített beceneve"
         },
         "currentStreak": {
           "type": "integer",
@@ -58,7 +58,7 @@
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Publikus toplista bejegyzés egy befejezett 60 másodperces körről",
+      "description": "Publikus Top 10 toplista bejegyzés egy befejezett köznyelvi körről",
       "type": "object",
       "properties": {
         "uid": {
@@ -71,7 +71,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "description": "Játékos megjelenített neve"
+          "description": "Játékos megjelenített beceneve"
         },
         "score": {
           "type": "integer",
@@ -112,6 +112,111 @@
         "streakAtTime",
         "createdAt"
       ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Globális szezonális arculati és játékbeállítások",
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": ["default", "christmas", "new_year", "easter"],
+          "description": "Aktív szezonális arculat"
+        },
+        "effectsEnabled": {
+          "type": "boolean",
+          "description": "Nyugalmi képernyőkön megjelenő díszítő effektek kapcsolója"
+        },
+        "roundSeconds": {
+          "type": "integer",
+          "description": "Szókirakó köridő másodpercben (30-300)"
+        },
+        "leaderboardLimit": {
+          "type": "integer",
+          "description": "Megjelenített toplista elemszáma (3-10)"
+        },
+        "enableWordBuilder": {
+          "type": "boolean",
+          "description": "Szókirakó játékmód engedélyezése"
+        },
+        "enableWordle": {
+          "type": "boolean",
+          "description": "6 betűs Szókitaláló engedélyezése"
+        },
+        "enableDialectMode": {
+          "type": "boolean",
+          "description": "Csak tájszavak mód engedélyezése"
+        },
+        "enableOvertime": {
+          "type": "boolean",
+          "description": "Idő utáni versenyen kívüli töprengés engedélyezése"
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "Karbantartás mód (adminok továbbra is használhatják)"
+        },
+        "announcementEnabled": {
+          "type": "boolean",
+          "description": "Üzenetsáv megjelenítése a felületen"
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Rövid tájékoztató vagy ünnepi köszöntő üzenet"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Utolsó módosító admin UID"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Utolsó módosítás szerveridőbélyege"
+        }
+      },
+      "required": [
+        "theme",
+        "effectsEnabled",
+        "roundSeconds",
+        "leaderboardLimit",
+        "enableWordBuilder",
+        "enableWordle",
+        "enableDialectMode",
+        "enableOvertime",
+        "maintenanceMode",
+        "announcementEnabled",
+        "announcementText",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "AdminEmail": {
+      "title": "AdminEmail",
+      "description": "Meghívott adminisztrátor igazolt e-mail-címe",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Adminisztrátor kisbetűs e-mail-címe"
+        },
+        "addedByUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Hozzáadó admin UID"
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Hozzáadás szerveridőbélyege"
+        }
+      },
+      "required": ["email", "addedByUid", "addedAt"]
     }
   },
   "firestore": {
@@ -121,7 +226,15 @@
     },
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Megosztott publikus toplista"
+      "description": "Megosztott publikus Top 10 toplista"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Globális szezonális arculat és játékparaméterek (app)"
+    },
+    "/admin_emails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminEmail" },
+      "description": "Meghívott adminisztrátorok e-mail listája"
     }
   }
 }

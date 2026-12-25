@@ -11,6 +11,13 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 128
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -25,6 +32,23 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail() && request.auth.token.email.lower() == 'stafi@stafi.hu';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/admin_emails/$(request.auth.token.email.lower())));
     }
 
     function isValidUserProfile(data) {
@@ -123,6 +147,76 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'theme',
+          'effectsEnabled',
+          'roundSeconds',
+          'leaderboardLimit',
+          'enableWordBuilder',
+          'enableWordle',
+          'enableDialectMode',
+          'enableOvertime',
+          'maintenanceMode',
+          'announcementEnabled',
+          'announcementText',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'theme',
+          'effectsEnabled',
+          'roundSeconds',
+          'leaderboardLimit',
+          'enableWordBuilder',
+          'enableWordle',
+          'enableDialectMode',
+          'enableOvertime',
+          'maintenanceMode',
+          'announcementEnabled',
+          'announcementText',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.theme is string
+        && data.theme in ['default', 'christmas', 'new_year', 'easter']
+        && data.effectsEnabled is bool
+        && data.roundSeconds is int
+        && data.roundSeconds >= 30
+        && data.roundSeconds <= 300
+        && data.leaderboardLimit is int
+        && data.leaderboardLimit >= 3
+        && data.leaderboardLimit <= 10
+        && data.enableWordBuilder is bool
+        && data.enableWordle is bool
+        && data.enableDialectMode is bool
+        && data.enableOvertime is bool
+        && data.maintenanceMode is bool
+        && data.announcementEnabled is bool
+        && data.announcementText is string
+        && data.announcementText.size() <= 200
+        && data.updatedByUid is string
+        && data.updatedByUid.size() >= 1
+        && data.updatedByUid.size() <= 128
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEmail(data, emailKey) {
+      return data.keys().hasAll(['email', 'addedByUid', 'addedAt'])
+        && data.keys().hasOnly(['email', 'addedByUid', 'addedAt'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 128
+        && data.email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$')
+        && data.email == emailKey
+        && data.addedByUid is string
+        && data.addedByUid.size() >= 1
+        && data.addedByUid.size() <= 128
+        && data.addedByUid == request.auth.uid
+        && data.addedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -139,22 +233,37 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
-        && incoming().totalGames == existing().totalGames + 1
-        && incoming().bestScore >= existing().bestScore
-        && incoming().longestStreak >= existing().longestStreak
-        && incoming().currentStreak <= existing().currentStreak + 1
-        && incoming().lastPlayedDay >= existing().lastPlayedDay
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName',
-          'currentStreak',
-          'longestStreak',
-          'lastPlayedDay',
-          'totalGames',
-          'bestScore',
-          'updatedAt'
-        ]);
-      allow delete: if false;
+        && (
+          // Action 1: Update displayName (nickname) only
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+            && incoming().totalGames == existing().totalGames
+            && incoming().currentStreak == existing().currentStreak
+            && incoming().longestStreak == existing().longestStreak
+            && incoming().lastPlayedDay == existing().lastPlayedDay
+            && incoming().bestScore == existing().bestScore
+          )
+          ||
+          // Action 2: Record completed official round result
+          (
+            incoming().totalGames == existing().totalGames + 1
+            && incoming().bestScore >= existing().bestScore
+            && incoming().longestStreak >= existing().longestStreak
+            && incoming().currentStreak <= existing().currentStreak + 1
+            && incoming().lastPlayedDay >= existing().lastPlayedDay
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'currentStreak',
+              'longestStreak',
+              'lastPlayedDay',
+              'totalGames',
+              'bestScore',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
     }
 
     match /leaderboard/{entryId} {
@@ -162,9 +271,22 @@ service cloud.firestore {
         && existing().score is int
         && existing().score >= 1
         && existing().score <= 25000;
-      allow list: if request.query.limit <= 10
-        && existing().score >= 1
-        && existing().score <= 25000;
+      allow list: if (
+          request.query.limit <= 10
+          && existing().score >= 1
+          && existing().score <= 25000
+        )
+        || (
+          isSignedIn()
+          && existing().uid == request.auth.uid
+          && request.query.limit <= 50
+        )
+        || (
+          isAdmin()
+          && existing().score >= 1
+          && existing().score <= 25000
+          && request.query.limit <= 50
+        );
       allow create: if isValidId(entryId)
         && isSignedIn()
         && isValidLeaderboardEntry(incoming())
@@ -172,8 +294,65 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.currentStreak == incoming().streakAtTime
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.bestScore >= incoming().score;
-      allow update: if false;
+      allow update: if isValidId(entryId)
+        && isSignedIn()
+        && isValidLeaderboardEntry(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().score == existing().score
+        && incoming().wordsCount == existing().wordsCount
+        && incoming().longestWord == existing().longestWord
+        && incoming().highestWordScore == existing().highestWordScore
+        && incoming().streakAtTime == existing().streakAtTime
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if isValidId(entryId)
+        && isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'app';
+      allow list: if false;
+      allow create: if settingId == 'app'
+        && isAdmin()
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'app'
+        && isAdmin()
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'theme',
+          'effectsEnabled',
+          'roundSeconds',
+          'leaderboardLimit',
+          'enableWordBuilder',
+          'enableWordle',
+          'enableDialectMode',
+          'enableOvertime',
+          'maintenanceMode',
+          'announcementEnabled',
+          'announcementText',
+          'updatedByUid',
+          'updatedAt'
+        ]);
       allow delete: if false;
+    }
+
+    match /admin_emails/{emailKey} {
+      allow get: if isValidEmailDocId(emailKey)
+        && (isAdmin() || (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey));
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isValidEmailDocId(emailKey)
+        && isAdmin()
+        && isValidAdminEmail(incoming(), emailKey)
+        && incoming().addedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidEmailDocId(emailKey)
+        && isAdmin()
+        && emailKey != 'stafi@stafi.hu'
+        && existing().email != request.auth.token.email.lower();
     }
   }
 }
