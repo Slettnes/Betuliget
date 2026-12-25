@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Betűliget — Magyar Szókirakó",
   "short_name": "Betűliget",
-  "description": "Nyugodt, pasztell földszínekkel tervezett magyar nyelvű szókirakó játék 60 másodperces körökkel és toplistával.",
+  "description": "Nyugodt, pasztell földszínekkel tervezett magyar nyelvű szókirakó és 6 betűs szókitaláló játék 90 másodperces körökkel és Top 10 toplistával.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

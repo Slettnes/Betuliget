@@ -162,7 +162,7 @@ service cloud.firestore {
         && existing().score is int
         && existing().score >= 1
         && existing().score <= 25000;
-      allow list: if request.query.limit <= 50
+      allow list: if request.query.limit <= 10
         && existing().score >= 1
         && existing().score <= 25000;
       allow create: if isValidId(entryId)

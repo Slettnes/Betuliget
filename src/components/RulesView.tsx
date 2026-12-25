@@ -1,8 +1,9 @@
 interface RulesViewProps {
   onStartGame: () => void;
+  onStartWordle: () => void;
 }
 
-export function RulesView({ onStartGame }: RulesViewProps) {
+export function RulesView({ onStartGame, onStartWordle }: RulesViewProps) {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
@@ -11,30 +12,43 @@ export function RulesView({ onStartGame }: RulesViewProps) {
             Játékszabályok és pontszámítás
           </h1>
           <p className="text-sm text-[#6E655B]">
-            Minden fontos tudnivaló a 60 másodperces körökről, a nehézségi szorzókról és a napi
-            sorozatról.
+            Minden tudnivaló a 90 másodperces szókirakóról, a versenyen kívüli töprengésről, a
+            tájszó módról és a 6 betűs Szókitalálóról.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onStartGame}
-          className="w-full sm:w-auto px-5 py-3 sm:py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          Kör indítása
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={onStartGame}
+            className="flex-1 sm:flex-none px-5 py-3 sm:py-2.5 min-h-[44px] text-sm font-semibold text-[#FCFBF8] bg-[#5D7357] rounded-lg hover:bg-[#465941] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Szókirakó (90 mp)
+          </button>
+          <button
+            type="button"
+            onClick={onStartWordle}
+            className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 min-h-[44px] text-sm font-medium text-[#2E2A25] bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg hover:bg-[#E7E0D3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            6 betűs Szókitaláló
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
-          <h2 className="font-display text-xl font-semibold text-[#2E2A25]">1. A kör menete</h2>
+          <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
+            1. A 90 másodperces kör és a ráadás
+          </h2>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Minden kör pontosan 60 másodpercig tart, és egy véletlenszerűen összekevert 8 betűs
-            készletből indul. A cél, hogy minél több értelmes, legalább 3 betűs (3–8 karakteres)
-            magyar szót rakj ki az adott betűkből.
+            Minden versenykör pontosan 90 másodpercig tart, és egy véletlenszerűen összekevert 8
+            betűs készletből indul. A cél, hogy minél több értelmes, 3–8 betűs magyar szót rakj ki
+            (a Magyar Értelmező Kéziszótár szókincséből).
           </p>
           <p className="text-sm leading-relaxed text-[#6E655B]">
-            Egy adott betűlapka egy szóban csak egyszer használható fel. A kör végeztével láthatod az
-            összes további lehetséges szót is, amely a készletben rejtőzött.
+            Ha lejárt az idő, a hivatalos eredményed lezárul, és szabadon választhatsz: azonnal
+            megnézed az összesítőt, vagy{' '}
+            <strong className="text-[#2E2A25]">versenyen kívül, időkorlát nélkül</strong> töprengsz
+            tovább a maradék szavakon.
           </p>
         </section>
 
@@ -44,9 +58,9 @@ export function RulesView({ onStartGame }: RulesViewProps) {
           </h2>
           <ul className="text-sm leading-relaxed text-[#6E655B] space-y-2">
             <li>
-              <strong className="text-[#2E2A25]">Egérrel vagy érintéssel:</strong> Kattints a
-              betűkre a kiválasztáshoz, húzd át a lapkákat a tálcán a sorrend módosításához, vagy
-              kattints a már lerakott betűre a visszavételhez.
+              <strong className="text-[#2E2A25]">Kör vagy tálca módban:</strong> Húzd végig az ujjad
+              a betűkeréken a gyors beküldéshez, vagy válts Tálca nézetre a kattintós/áthúzós
+              építéshez.
             </li>
             <li>
               <strong className="text-[#2E2A25]">Billentyűzettel:</strong> Gépeld a betűket
@@ -64,13 +78,44 @@ export function RulesView({ onStartGame }: RulesViewProps) {
         </section>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
+          <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
+            3. 6 betűs Szókitaláló
+          </h2>
+          <p className="text-sm leading-relaxed text-[#6E655B]">
+            Ebben a játékmódban egyetlen betű sincs megadva előre: legfeljebb{' '}
+            <strong className="text-[#2E2A25]">6 próbálkozásból</strong> kell kitalálnod a rejtett 6
+            betűs magyar szót.
+          </p>
+          <p className="text-sm leading-relaxed text-[#6E655B]">
+            Minden tipp után a zöld pipás mező jó helyen lévő betűt, a terrakotta karikás mező rossz
+            helyen lévő találatot, a homokszínű mező pedig hiányzó betűt jelez.
+          </p>
+        </section>
+
+        <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-3">
+          <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
+            4. Csak tájszavak mód
+          </h2>
+          <p className="text-sm leading-relaxed text-[#6E655B]">
+            A főoldalon (és a Szókitalálóban is) átválthatsz{' '}
+            <strong className="text-[#2E2A25]">Csak tájszavak</strong> módra. Ilyenkor a megfejtések
+            kizárólag hiteles magyar tájszavak, a kör végén pedig minden szó köznyelvi jelentését és
+            tájegységét is elolvashatod.
+          </p>
+        </section>
+      </div>
+
       <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-4">
         <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-          3. Pontozás a szavak nehézsége alapján
+          5. Pontozás, Top 10 toplista és jutalompálya
         </h2>
         <p className="text-sm text-[#6E655B]">
-          A szó pontszáma a szóhossz alapértékéből, a felhasznált betűk ritkaságából (6-szoros
-          súllyal), valamint a körön belüli hibátlan sorozat-szorzóból (legfeljebb ×1.5) áll össze.
+          A köznyelvi 90 másodperces körök hivatalos eredményei kerülnek fel a közös{' '}
+          <strong className="text-[#2E2A25]">Top 10 toplistára</strong>. A pontszám a szóhossz
+          alapértékéből, a felhasznált betűk ritkaságából (6-szoros súllyal), valamint a körön
+          belüli hibátlan sorozat-szorzóból (legfeljebb ×1.5) áll össze.
         </p>
 
         <div className="overflow-x-auto">
@@ -117,17 +162,6 @@ export function RulesView({ onStartGame }: RulesViewProps) {
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-6 space-y-2.5">
-        <h2 className="font-display text-xl font-semibold text-[#2E2A25]">
-          4. Napi sorozat és jutalompálya
-        </h2>
-        <p className="text-sm leading-relaxed text-[#6E655B]">
-          Ha egymást követő naptári napokon legalább egy kört befejezel, a napi sorozatod (day
-          streak) eggyel nő. A kör végén a kirakott szavak jelentésvilágából egy interaktív
-          jutalompálya is megnyitható.
-        </p>
       </section>
     </main>
   );

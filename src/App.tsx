@@ -10,6 +10,7 @@ import { RoundSummary } from './components/RoundSummary';
 import { RulesView } from './components/RulesView';
 import { TitleView } from './components/TitleView';
 import { TopBar } from './components/TopBar';
+import { WordleGame } from './components/WordleGame';
 import { generateRoundPuzzle } from './data/hungarianLexicon';
 import {
   auth,
@@ -24,6 +25,8 @@ import {
 } from './firebase';
 import type {
   GameScreen,
+  LexiconMode,
+  RoundCompletionPayload,
   RoundPuzzle,
   SolvedWord,
   UserProfile,
@@ -89,8 +92,10 @@ function BetuligetApp() {
   const [localStats, setLocalStats] = useState<LocalStats>(() => readLocalStats());
 
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
-  const [puzzle, setPuzzle] = useState<RoundPuzzle>(() => generateRoundPuzzle());
-  const [lastSolved, setLastSolved] = useState<SolvedWord[]>([]);
+  const [lexiconMode, setLexiconMode] = useState<LexiconMode>('standard');
+  const [puzzle, setPuzzle] = useState<RoundPuzzle>(() => generateRoundPuzzle([], 'standard'));
+  const [lastOfficialSolved, setLastOfficialSolved] = useState<SolvedWord[]>([]);
+  const [lastOvertimeSolved, setLastOvertimeSolved] = useState<SolvedWord[]>([]);
   const [savingResult, setSavingResult] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [activeWorldPrompt, setActiveWorldPrompt] = useState<WorldPromptData | null>(null);
@@ -100,7 +105,10 @@ function BetuligetApp() {
   const [resetEmail, setResetEmail] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  const recentAnchorsRef = useRef<string[]>([]);
+  const recentAnchorsRef = useRef<{ standard: string[]; dialect: string[] }>({
+    standard: [],
+    dialect: [],
+  });
 
   const navigateScreen = useCallback((target: GameScreen) => {
     setScreen(target);
@@ -257,26 +265,41 @@ function BetuligetApp() {
     setMuted(soundEngine.toggleMute());
   };
 
-  const startNewRound = useCallback(() => {
-    const nextPuzzle = generateRoundPuzzle(recentAnchorsRef.current);
-    recentAnchorsRef.current = [
-      nextPuzzle.anchorWord.toLocaleLowerCase('hu-HU'),
-      ...recentAnchorsRef.current.slice(0, 12),
-    ];
-    setPuzzle(nextPuzzle);
-    setLastSolved([]);
-    setSaveMessage(null);
-    setActiveWorldPrompt(null);
-    setScreen('PLAYING');
-  }, []);
+  const startNewRound = useCallback(
+    (modeOverride?: LexiconMode) => {
+      const activeMode = modeOverride ?? lexiconMode;
+      const history = recentAnchorsRef.current[activeMode];
+      const nextPuzzle = generateRoundPuzzle(history, activeMode);
+      recentAnchorsRef.current[activeMode] = [
+        nextPuzzle.anchorWord.toLocaleLowerCase('hu-HU'),
+        ...history.slice(0, 12),
+      ];
+      setPuzzle(nextPuzzle);
+      setLastOfficialSolved([]);
+      setLastOvertimeSolved([]);
+      setSaveMessage(null);
+      setActiveWorldPrompt(null);
+      setScreen('PLAYING');
+    },
+    [lexiconMode],
+  );
 
   const handleFinishRound = useCallback(
-    async (solved: SolvedWord[]) => {
-      setLastSolved(solved);
+    async (payload: RoundCompletionPayload) => {
+      const { officialSolved, overtimeSolved, lexiconMode: finishedMode } = payload;
+      setLastOfficialSolved(officialSolved);
+      setLastOvertimeSolved(overtimeSolved);
       setScreen('ROUND_SUMMARY');
 
-      const totalScore = solved.reduce((sum, w) => sum + w.score, 0);
-      const updatedLocal = updateLocalStats(totalScore);
+      // A tájszó kör nem módosítja a hivatalos köznyelvi Top 10 toplistát vagy napi sorozatot
+      if (finishedMode !== 'standard') {
+        setSaveMessage(null);
+        return;
+      }
+
+      // Hivatalos eredmény kizárólag a 90 másodperces versenykör szavaiból
+      const officialScore = officialSolved.reduce((sum, w) => sum + w.score, 0);
+      const updatedLocal = updateLocalStats(officialScore);
       setLocalStats(updatedLocal);
 
       if (!user) {
@@ -285,26 +308,28 @@ function BetuligetApp() {
       }
 
       const longest =
-        solved.length > 0
-          ? [...solved].sort((a, b) => b.word.length - a.word.length || b.score - a.score)[0]
+        officialSolved.length > 0
+          ? [...officialSolved].sort((a, b) => b.word.length - a.word.length || b.score - a.score)[0]
           : null;
       const highest =
-        solved.length > 0 ? [...solved].sort((a, b) => b.score - a.score)[0] : null;
+        officialSolved.length > 0
+          ? [...officialSolved].sort((a, b) => b.score - a.score)[0]
+          : null;
 
       setSavingResult(true);
       setSaveMessage(null);
       try {
         const res = await recordRoundResult(user, {
-          score: totalScore,
-          wordsCount: solved.length,
+          score: officialScore,
+          wordsCount: officialSolved.length,
           longestWord: longest?.word ?? '',
           highestWordScore: highest?.score ?? 0,
         });
         setProfile(res.profile);
         setSaveMessage(
           res.savedToLeaderboard
-            ? `Eredmény rögzítve a toplistára · Aktuális napi sorozat: ${res.profile.currentStreak} nap.`
-            : `Napi sorozat frissítve (${res.profile.currentStreak} nap). Legalább 1 kirakott szó szükséges a toplistához.`,
+            ? `90 mp-es eredmény rögzítve a Top 10 toplistára · Aktuális napi sorozat: ${res.profile.currentStreak} nap.`
+            : `Napi sorozat frissítve (${res.profile.currentStreak} nap). Legalább 1 versenyidőben kirakott szó szükséges a toplistához.`,
         );
       } catch (err) {
         setSaveMessage(
@@ -358,9 +383,12 @@ function BetuligetApp() {
             profile={profile}
             localStreak={localStats.streak}
             localBestScore={localStats.bestScore}
+            lexiconMode={lexiconMode}
+            onChangeLexiconMode={setLexiconMode}
             muted={muted}
             onToggleMute={handleToggleMute}
-            onStartGame={startNewRound}
+            onStartGame={() => startNewRound()}
+            onStartWordle={() => setScreen('WORDLE')}
             onOpenLeaderboard={() => setScreen('LEADERBOARD')}
             onSignIn={() => openAuthModal('login')}
           />
@@ -375,15 +403,26 @@ function BetuligetApp() {
           />
         )}
 
+        {screen === 'WORDLE' && (
+          <WordleGame
+            lexiconMode={lexiconMode}
+            onChangeLexiconMode={setLexiconMode}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onBackToMenu={() => navigateScreen('TITLE_MENU')}
+          />
+        )}
+
         {screen === 'ROUND_SUMMARY' && (
           <RoundSummary
             puzzle={puzzle}
-            solvedWords={lastSolved}
+            officialSolved={lastOfficialSolved}
+            overtimeSolved={lastOvertimeSolved}
             user={user}
             profile={profile}
             savingResult={savingResult}
             saveMessage={saveMessage}
-            onPlayAgain={startNewRound}
+            onPlayAgain={() => startNewRound()}
             onOpenLeaderboard={() => setScreen('LEADERBOARD')}
             onEnterRewardWorld={(promptData) => {
               setActiveWorldPrompt(promptData);
@@ -396,8 +435,8 @@ function BetuligetApp() {
         {screen === 'REWARD_WORLD' && activeWorldPrompt && (
           <RewardWorldView
             promptData={activeWorldPrompt}
-            solvedWords={lastSolved.map((w) => w.word)}
-            score={lastSolved.reduce((sum, w) => sum + w.score, 0)}
+            solvedWords={[...lastOfficialSolved, ...lastOvertimeSolved].map((w) => w.word)}
+            score={lastOfficialSolved.reduce((sum, w) => sum + w.score, 0)}
             onExit={() => setScreen('ROUND_SUMMARY')}
           />
         )}
@@ -405,11 +444,16 @@ function BetuligetApp() {
         {screen === 'LEADERBOARD' && (
           <LeaderboardView
             currentUserUid={user?.uid ?? null}
-            onStartGame={startNewRound}
+            onStartGame={() => startNewRound('standard')}
           />
         )}
 
-        {screen === 'RULES' && <RulesView onStartGame={startNewRound} />}
+        {screen === 'RULES' && (
+          <RulesView
+            onStartGame={() => startNewRound()}
+            onStartWordle={() => setScreen('WORDLE')}
+          />
+        )}
 
         {screen === 'PRIVACY' && (
           <LegalView
@@ -448,7 +492,34 @@ function BetuligetApp() {
 
       <footer className="border-t border-[#DDD4C6] bg-[#F7F4EE] py-4 px-4 sm:px-6 text-xs text-[#6E655B]">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <span>Betűliget · Magyar szókirakó játék</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span>Betűliget · Magyar szókirakó és szókitaláló</span>
+            {/* Playfully hidden subtle pine-needle & tiny star mark in the footer */}
+            <svg
+              viewBox="0 0 24 14"
+              className="w-5 h-3 text-[#5D7357]/45 shrink-0"
+              aria-hidden="true"
+            >
+              <path
+                d="M2 10.5C6.5 8.2 10.5 6.8 15 6.4"
+                stroke="currentColor"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+                fill="none"
+              />
+              <path
+                d="M5.5 8.8L4.2 5.4M8.6 7.6L7.4 4.1M11.6 6.8L10.7 3.6M7.2 8.2L9.8 10.6M10.4 7.3L13 9.7"
+                stroke="currentColor"
+                strokeWidth="0.95"
+                strokeLinecap="round"
+              />
+              <path
+                d="M19.8 3.2L20.4 5.2L22.4 5.8L20.4 6.4L19.8 8.4L19.2 6.4L17.2 5.8L19.2 5.2Z"
+                fill="#A6755D"
+                opacity="0.7"
+              />
+            </svg>
+          </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <button
               type="button"

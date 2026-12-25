@@ -443,9 +443,9 @@ export async function recordRoundResult(
   };
 }
 
-export async function fetchLeaderboard(maxRows = 25): Promise<LeaderboardEntry[]> {
+export async function fetchLeaderboard(maxRows = 10): Promise<LeaderboardEntry[]> {
   const path = 'leaderboard';
-  const safeLimit = Math.max(1, Math.min(50, maxRows));
+  const safeLimit = Math.max(1, Math.min(10, maxRows));
   try {
     const q = query(
       collection(db, path),

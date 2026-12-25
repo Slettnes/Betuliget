@@ -20,7 +20,7 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
     setLoading(true);
     setError(null);
     try {
-      const rows = await fetchLeaderboard(30);
+      const rows = await fetchLeaderboard(10);
       setEntries(rows);
     } catch (err) {
       setError(
@@ -48,7 +48,7 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
     } else {
       copy.sort((a, b) => b.score - a.score || b.wordsCount - a.wordsCount);
     }
-    return copy;
+    return copy.slice(0, 10);
   }, [entries, sortBy]);
 
   return (
@@ -56,10 +56,10 @@ export function LeaderboardView({ currentUserUid, onStartGame }: LeaderboardView
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DDD4C6] pb-5 sm:pb-6">
         <div className="space-y-1.5">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
-            Betűliget Toplista
+            Betűliget Top 10
           </h1>
           <p className="text-sm text-[#6E655B]">
-            A legjobb 60 másodperces köreredmények, napi sorozatok és legértékesebb szavak.
+            A legjobb 10 köznyelvi, 90 másodperces köreredmény, napi sorozat és leghosszabb szó.
           </p>
         </div>
 

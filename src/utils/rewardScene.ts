@@ -469,6 +469,31 @@ export function renderRewardScene(
     }
   }
 
+  // Playfully hidden subtle 4-point winter star tucked quietly in the upper sky
+  {
+    const starX = width * (scene.seed % 2 === 0 ? 0.87 : 0.13) + pointerX * 8;
+    const starY = artHeight * 0.14 + pointerY * 5;
+    const starOuter = Math.max(4.5, Math.min(width, artHeight) * 0.014);
+    const starInner = starOuter * 0.28;
+    const starPulse = 0.72 + 0.28 * Math.sin(timeSec * 1.4 + 0.8);
+    const starAlpha = scene.mood === 'night' ? 0.62 * starPulse : 0.42 * starPulse;
+    ctx.save();
+    ctx.translate(starX, starY);
+    ctx.fillStyle = `rgba(252, 248, 236, ${starAlpha})`;
+    ctx.beginPath();
+    for (let pt = 0; pt < 8; pt++) {
+      const r = pt % 2 === 0 ? starOuter : starInner;
+      const angle = (pt * Math.PI) / 4 - Math.PI / 2;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (pt === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   // 3. Celestial orb (Sun / Moon)
   const orbX = width * (0.26 + (scene.seed % 48) / 100) + pointerX * 14;
   const orbY = artHeight * (scene.mood === 'dawn' || scene.mood === 'dusk' ? 0.42 : 0.25) + pointerY * 8;

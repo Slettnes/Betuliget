@@ -1,12 +1,21 @@
 export type GameScreen =
   | 'TITLE_MENU'
   | 'PLAYING'
+  | 'WORDLE'
   | 'ROUND_SUMMARY'
   | 'REWARD_WORLD'
   | 'LEADERBOARD'
   | 'RULES'
   | 'PRIVACY'
   | 'TERMS';
+
+export type LexiconMode = 'standard' | 'dialect';
+
+export interface DialectEntry {
+  word: string;
+  meaning: string;
+  region: string;
+}
 
 export interface LetterTile {
   id: string;
@@ -24,13 +33,23 @@ export interface SolvedWord {
   comboMultiplier: number;
   difficulty: DifficultyTier;
   timestamp: number;
+  overtime?: boolean;
 }
 
 export interface RoundPuzzle {
   anchorWord: string;
   tiles: LetterTile[];
   possibleWords: string[];
+  lexiconMode: LexiconMode;
 }
+
+export interface RoundCompletionPayload {
+  officialSolved: SolvedWord[];
+  overtimeSolved: SolvedWord[];
+  lexiconMode: LexiconMode;
+}
+
+export type WordleLetterState = 'correct' | 'present' | 'absent';
 
 export interface UserProfile {
   uid: string;
