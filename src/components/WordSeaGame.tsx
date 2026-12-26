@@ -20,7 +20,7 @@ import {
   getDirectionLabelHu,
   getLineCellsBetween,
 } from '../data/wordSeaGenerator';
-import { recordWordSeaLeaderboardEntry } from '../firebase';
+import { recordDailyGameStat, recordWordSeaLeaderboardEntry } from '../firebase';
 import type {
   LexiconMode,
   WordSeaCell,
@@ -243,6 +243,12 @@ export function WordSeaGame({
       const wordsCount = finalOfficialWords.length;
       const updatedLocal = saveLocalStats(score, wordsCount);
       setLocalStats(updatedLocal);
+
+      void recordDailyGameStat({
+        game: 'wordsea',
+        score,
+        isGuest: !user,
+      });
 
       if (!user) {
         setSaveMessage(null);

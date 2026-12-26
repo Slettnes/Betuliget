@@ -154,3 +154,15 @@ export interface WordSeaLeaderboardEntry {
   lexiconMode: LexiconMode;
   createdAtMs: number;
 }
+
+export interface DailyStatsRecord {
+  day: string;
+  month: string;
+  builderCount: number;
+  builderScoreSum: number;
+  wordleCount: number;
+  wordleWins: number;
+  wordSeaCount: number;
+  wordSeaScoreSum: number;
+  guestCount: number;
+}

@@ -19,6 +19,7 @@ import type {
   SeasonTheme,
   WordSeaLeaderboardEntry,
 } from '../types/game';
+import { AdminStatsDashboard } from './AdminStatsDashboard';
 
 interface AdminViewProps {
   user: User;
@@ -63,6 +64,7 @@ const ROUND_PRESETS = [60, 90, 120, 180];
 const WORDLE_LIMIT_PRESETS = [0, 1, 3, 5, 10];
 
 export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminViewProps) {
+  const [adminTab, setAdminTab] = useState<'stats' | 'settings'>('stats');
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -227,15 +229,54 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8 relative z-10">
-      <div className="border-b border-[#DDD4C6] pb-5 space-y-1.5">
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
-          Adminisztráció
-        </h1>
-        <p className="text-sm text-[#6E655B]">
-          Szezonális arculat, játékparaméterek, üzenetsáv és adminisztrátori jogosultságok kezelése.
-        </p>
+      <div className="border-b border-[#DDD4C6] pb-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2E2A25]">
+            Adminisztráció
+          </h1>
+          <p className="text-sm text-[#6E655B]">
+            Napi és havi statisztikák, szezonális arculat, játékparaméterek és jogosultságok kezelése.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Admin nézetek"
+          className="inline-flex items-center gap-0.5 p-1 bg-[#EFEAE0] border border-[#DDD4C6] rounded-lg"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminTab === 'stats'}
+            onClick={() => setAdminTab('stats')}
+            className={`px-4 py-2 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              adminTab === 'stats'
+                ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
+                : 'text-[#6E655B] hover:text-[#2E2A25]'
+            }`}
+          >
+            Statisztika
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adminTab === 'settings'}
+            onClick={() => setAdminTab('settings')}
+            className={`px-4 py-2 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              adminTab === 'settings'
+                ? 'bg-[#FCFBF8] text-[#2E2A25] shadow-xs'
+                : 'text-[#6E655B] hover:text-[#2E2A25]'
+            }`}
+          >
+            Beállítások és moderáció
+          </button>
+        </div>
       </div>
 
+      {adminTab === 'stats' ? (
+        <AdminStatsDashboard />
+      ) : (
+        <div className="space-y-6 sm:space-y-8">
       <form onSubmit={handleSaveSettings} className="space-y-6">
         {/* Szezonális arculat */}
         <section className="bg-[#FCFBF8] border border-[#DDD4C6] rounded-xl p-5 sm:p-6 space-y-5">
@@ -753,6 +794,8 @@ export function AdminView({ user, isAdmin, settings, onSettingsSaved }: AdminVie
           </div>
         )}
       </section>
+        </div>
+      )}
     </main>
   );
 }

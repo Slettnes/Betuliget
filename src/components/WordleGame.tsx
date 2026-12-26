@@ -11,7 +11,7 @@ import {
   isValidFiveLetterGuess,
   pickFiveLetterTarget,
 } from '../data/hungarianLexicon';
-import { getLocalDayString } from '../firebase';
+import { getLocalDayString, recordDailyGameStat } from '../firebase';
 import type { LexiconMode, WordleLetterState } from '../types/game';
 import { soundEngine } from '../utils/sound';
 
@@ -20,6 +20,7 @@ interface WordleGameProps {
   onChangeLexiconMode: (mode: LexiconMode) => void;
   enableDialectMode?: boolean;
   dailyLimit?: number;
+  isSignedIn?: boolean;
   muted: boolean;
   onToggleMute: () => void;
   onBackToMenu: () => void;
@@ -132,6 +133,7 @@ export function WordleGame({
   onChangeLexiconMode,
   enableDialectMode = true,
   dailyLimit = 3,
+  isSignedIn = false,
   muted,
   onToggleMute,
   onBackToMenu,
@@ -296,6 +298,11 @@ export function WordleGame({
       setStatus('won');
       setStats(recordWordleStats(true));
       setDailyUsed(incrementDailyWordleUsage());
+      void recordDailyGameStat({
+        game: 'wordle',
+        won: true,
+        isGuest: !isSignedIn,
+      });
       return;
     }
 
@@ -304,11 +311,16 @@ export function WordleGame({
       setStatus('lost');
       setStats(recordWordleStats(false));
       setDailyUsed(incrementDailyWordleUsage());
+      void recordDailyGameStat({
+        game: 'wordle',
+        won: false,
+        isGuest: !isSignedIn,
+      });
       return;
     }
 
     soundEngine.playWordAccepted(4);
-  }, [currentTokens, isLimitReached, lexiconMode, rows, status, targetTokens, triggerRowShake]);
+  }, [currentTokens, isLimitReached, isSignedIn, lexiconMode, rows, status, targetTokens, triggerRowShake]);
 
   // Physical Hungarian keyboard support
   useEffect(() => {

@@ -7,7 +7,19 @@ import { isValidHungarianWord } from './src/data/hungarianLexicon';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PORT = Number(process.env.PORT || 3000);
+
+function readCliArg(name: string): string | undefined {
+  const idx = process.argv.indexOf(name);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  const prefix = `${name}=`;
+  const match = process.argv.find((arg) => arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : undefined;
+}
+
+const PORT = Number(readCliArg('--port') || process.env.PORT || 3000);
+const HOST = readCliArg('--host') || '0.0.0.0';
 const isProduction = process.env.NODE_ENV === 'production';
 
 function getErrorStatusAndCode(err: unknown): { status: number; code: string; message: string } {
@@ -197,6 +209,8 @@ async function startServer() {
     }
   });
 
+  let viteServer: { close: () => Promise<void> } | null = null;
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -204,9 +218,11 @@ async function startServer() {
         middlewareMode: true,
         hmr: false,
         ws: false,
+        watch: process.env.DISABLE_HMR === 'true' ? null : {},
       },
       appType: 'spa',
     });
+    viteServer = vite;
     app.get('/@vite/client', async (_req, res, next) => {
       try {
         const result = await vite.transformRequest('/@vite/client');
@@ -233,8 +249,8 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Betűliget server listening on http://0.0.0.0:${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Betűliget server listening on http://${HOST}:${PORT}`);
   });
 
   server.on('error', (err) => {
@@ -242,8 +258,22 @@ async function startServer() {
     process.exit(1);
   });
 
+  let shuttingDown = false;
   const shutdown = () => {
-    server.close(() => process.exit(0));
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExit = setTimeout(() => process.exit(0), 2500);
+    forceExit.unref?.();
+    server.closeAllConnections?.();
+    server.close(async () => {
+      try {
+        await viteServer?.close();
+      } catch {
+        // ignore close errors
+      }
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);

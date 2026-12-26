@@ -280,6 +280,72 @@
         "lexiconMode",
         "createdAt"
       ]
+    },
+    "DailyStats": {
+      "title": "DailyStats",
+      "description": "Anonim napi összesített játékszámok, pontszámösszegek és Szókitaláló találati arányok",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Naptári nap YYYY-MM-DD formátumban"
+        },
+        "month": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Hónap YYYY-MM formátumban"
+        },
+        "builderCount": {
+          "type": "integer",
+          "description": "Befejezett Szókirakó körök száma"
+        },
+        "builderScoreSum": {
+          "type": "integer",
+          "description": "Befejezett Szókirakó körök összpontszáma"
+        },
+        "wordleCount": {
+          "type": "integer",
+          "description": "Befejezett 5 betűs Szókitaláló körök száma"
+        },
+        "wordleWins": {
+          "type": "integer",
+          "description": "Sikeresen megfejtett Szókitaláló körök száma"
+        },
+        "wordSeaCount": {
+          "type": "integer",
+          "description": "Befejezett 7x7 Szótenger körök száma"
+        },
+        "wordSeaScoreSum": {
+          "type": "integer",
+          "description": "Befejezett Szótenger körök összpontszáma"
+        },
+        "guestCount": {
+          "type": "integer",
+          "description": "Vendégként (nem bejelentkezve) befejezett körök száma"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Utolsó frissítés szerveridőbélyege"
+        }
+      },
+      "required": [
+        "day",
+        "month",
+        "builderCount",
+        "builderScoreSum",
+        "wordleCount",
+        "wordleWins",
+        "wordSeaCount",
+        "wordSeaScoreSum",
+        "guestCount",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -302,6 +368,10 @@
     "/admin_emails/{emailKey}": {
       "schema": { "$ref": "#/entities/AdminEmail" },
       "description": "Meghívott adminisztrátorok e-mail listája"
+    },
+    "/daily_stats/{dayKey}": {
+      "schema": { "$ref": "#/entities/DailyStats" },
+      "description": "Anonim napi összesített statisztikák (csak admin olvashatja)"
     }
   }
 }

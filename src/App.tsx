@@ -22,6 +22,7 @@ import {
   ensureUserProfile,
   formatFirebaseAuthError,
   getLocalDayString,
+  recordDailyGameStat,
   recordRoundResult,
   refreshCurrentUser,
   signOutUser,
@@ -364,12 +365,19 @@ function BetuligetApp() {
       setLastOvertimeSolved(overtimeSolved);
       setScreen('ROUND_SUMMARY');
 
+      const officialScore = officialSolved.reduce((sum, w) => sum + w.score, 0);
+
+      void recordDailyGameStat({
+        game: 'builder',
+        score: officialScore,
+        isGuest: !user,
+      });
+
       if (finishedMode !== 'standard') {
         setSaveMessage(null);
         return;
       }
 
-      const officialScore = officialSolved.reduce((sum, w) => sum + w.score, 0);
       const updatedLocal = updateLocalStats(officialScore);
       setLocalStats(updatedLocal);
 
@@ -559,6 +567,7 @@ function BetuligetApp() {
                 onChangeLexiconMode={setLexiconMode}
                 enableDialectMode={settings.enableDialectMode}
                 dailyLimit={settings.wordleDailyLimit}
+                isSignedIn={Boolean(user)}
                 muted={muted}
                 onToggleMute={handleToggleMute}
                 onBackToMenu={() => navigateScreen('TITLE_MENU')}

@@ -27,6 +27,7 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -43,6 +44,7 @@ import {
   DEFAULT_APP_SETTINGS,
   type AdminEmailRecord,
   type AppSettings,
+  type DailyStatsRecord,
   type LeaderboardEntry,
   type LexiconMode,
   type SeasonTheme,
@@ -931,5 +933,77 @@ export async function removeAdminEmail(email: string): Promise<void> {
     await deleteDoc(doc(db, 'admin_emails', emailLower));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export type DailyGameKind = 'builder' | 'wordle' | 'wordsea';
+
+export async function recordDailyGameStat(params: {
+  game: DailyGameKind;
+  score?: number;
+  won?: boolean;
+  isGuest: boolean;
+}): Promise<void> {
+  const day = getLocalDayString();
+  const month = day.slice(0, 7);
+  const safeScore = Math.max(0, Math.min(25000, Math.round(params.score ?? 0)));
+  const isBuilder = params.game === 'builder';
+  const isWordle = params.game === 'wordle';
+  const isWordSea = params.game === 'wordsea';
+  const ref = doc(db, 'daily_stats', day);
+
+  try {
+    await setDoc(
+      ref,
+      {
+        day,
+        month,
+        builderCount: increment(isBuilder ? 1 : 0),
+        builderScoreSum: increment(isBuilder ? safeScore : 0),
+        wordleCount: increment(isWordle ? 1 : 0),
+        wordleWins: increment(isWordle && params.won ? 1 : 0),
+        wordSeaCount: increment(isWordSea ? 1 : 0),
+        wordSeaScoreSum: increment(isWordSea ? safeScore : 0),
+        guestCount: increment(params.isGuest ? 1 : 0),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    // Non-blocking analytics write so gameplay is never interrupted
+    console.warn('Daily stats write skipped:', error);
+  }
+}
+
+export async function fetchDailyStats(maxDays = 366): Promise<DailyStatsRecord[]> {
+  const path = 'daily_stats';
+  const safeLimit = Math.max(1, Math.min(400, Math.round(maxDays)));
+  try {
+    const q = query(
+      collection(db, path),
+      where('day', '>=', '2000-01-01'),
+      where('day', '<=', '2999-12-31'),
+      orderBy('day', 'desc'),
+      limit(safeLimit),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          day: String(d.day ?? docSnap.id),
+          month: String(d.month ?? String(d.day ?? docSnap.id).slice(0, 7)),
+          builderCount: Number(d.builderCount ?? 0),
+          builderScoreSum: Number(d.builderScoreSum ?? 0),
+          wordleCount: Number(d.wordleCount ?? 0),
+          wordleWins: Number(d.wordleWins ?? 0),
+          wordSeaCount: Number(d.wordSeaCount ?? 0),
+          wordSeaScoreSum: Number(d.wordSeaScoreSum ?? 0),
+          guestCount: Number(d.guestCount ?? 0),
+        };
+      })
+      .sort((a, b) => a.day.localeCompare(b.day));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
